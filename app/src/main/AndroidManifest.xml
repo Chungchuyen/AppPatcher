@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Chỉ app ký cùng khoá với AppPatcher mới điều khiển được receiver phiên
+         Facebook đăng ký trong tiến trình Facebook. -->
+    <permission
+        android:name="com.apppatcher.module.permission.SESSION_BACKUP"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.apppatcher.module.permission.SESSION_BACKUP" />
+
+    <!-- Zalo: thông báo ghi âm cuộc gọi / lọc thông báo quảng cáo.
+         Internet: catalog biểu tượng Zalo + tải media Facebook. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <queries>
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.zing.zalo" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.google.android.gm" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name="com.ez.zalopatch.ZpApplication"
+        android:allowBackup="false"
+        android:description="@string/ap_module_description"
+        android:enableOnBackInvokedCallback="true"
+        android:extractNativeLibs="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/ap_app_name"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppPatcher"
+        tools:targetApi="35">
+
+        <meta-data
+            android:name="xposeddescription"
+            android:value="@string/ap_module_description" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/ap_xposedscope" />
+
+        <!-- Màn hình chính AppPatcher (giao diện kiểu TikTok Patch gốc): nơi duy
+             nhất có icon launcher và category MODULE_SETTINGS (mở từ LSPosed
+             vào đây, không vào thẳng module con). -->
+        <activity
+            android:name="com.apppatcher.module.ui.AppPatcherShellActivity"
+            android:exported="true"
+            android:label="@string/ap_app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
+
+        <!-- Messenger -->
+        <activity
+            android:name="com.apppatcher.module.ui.MessengerCoogleActivity"
+            android:exported="true"
+            android:label="Messenger" />
+        <provider
+            android:name="com.apppatcher.module.MessengerDiagnosticsProvider"
+            android:authorities="com.apppatcher.module.messenger"
+            android:exported="true" />
+
+        <!-- Google Photos / Gmail -->
+        <activity
+            android:name="com.apppatcher.module.ui.PhotosCoogleActivity"
+            android:exported="true"
+            android:label="Google Photos" />
+        <provider
+            android:name="com.apppatcher.module.PhotosDiagnosticsProvider"
+            android:authorities="com.apppatcher.module.photos"
+            android:exported="true" />
+        <activity
+            android:name="com.apppatcher.module.ui.GmailCoogleActivity"
+            android:exported="true"
+            android:label="Gmail" />
+
+        <!-- Facebook -->
+        <activity
+            android:name="tn.loukious.facebookappadsremover.ui.MainActivity"
+            android:exported="true"
+            android:label="Facebook"
+            android:theme="@style/Theme.FBAR" />
+        <receiver
+            android:name="tn.loukious.facebookappadsremover.ui.SessionResultReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.apppatcher.module.action.SESSION_RESULT" />
+            </intent-filter>
+        </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/fb_report_paths" />
+        </provider>
+
+        <!-- TikTok: mở màn hình cài đặt nằm trong TikTok -->
+        <activity
+            android:name="com.golda.patchertiktok.OpenInTikTok"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="TikTok"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Zalo -->
+        <activity
+            android:name="com.ez.zalopatch.StatusActivity"
+            android:exported="true"
+            android:label="Zalo"
+            android:theme="@style/Theme.ZaloPatch" />
+        <provider
+            android:name="com.ez.zalopatch.ConfigProvider"
+            android:authorities="com.ez.zalopatch.config"
+            android:exported="true" />
+        <receiver
+            android:name="com.ez.zalopatch.DiagnosticCaptureTimeoutReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="com.ez.zalopatch.ZaloPackageReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="com.ez.zalopatch.SelfCheckReceiver"
+            android:exported="true" />
+        <receiver
+            android:name="com.ez.zalopatch.CallRecordingImportReceiver"
+            android:exported="true" />
+        <receiver
+            android:name="com.ez.zalopatch.CallRecordingNotificationReceiver"
+            android:exported="true" />
+        <service
+            android:name="com.ez.zalopatch.PromoNotificationListenerService"
+            android:exported="true"
+            android:label="AppPatcher · Lọc thông báo quảng cáo Zalo"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="com.ez.zalopatch.CallRecordingFinalizationJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":call_recording" />
+        <service
+            android:name="com.ez.zalopatch.ZaloArtifactJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>
