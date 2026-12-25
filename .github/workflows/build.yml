@@ -1,0 +1,162 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giai ma keystore tu Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p app/keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/keystore/apppatcher.p12
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Chuẩn bị Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$SDK" > local.properties
+          ls "$SDK/platforms" || true
+      - name: Unit test JVM thuần
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --build-cache --parallel
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giai ma keystore tu Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p app/keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/keystore/apppatcher.p12
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Chuẩn bị Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$SDK" > local.properties
+          NDK_DIR="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$NDK_DIR" ]; then
+            echo "NDK_VERSION=$(basename "$NDK_DIR")" >> "$GITHUB_ENV"
+            echo "Dùng NDK có sẵn: $NDK_DIR"
+          fi
+          ls "$SDK/platforms" || true
+      - name: Build release
+        run: |
+          chmod +x gradlew
+          if [ -n "$NDK_VERSION" ]; then
+            ./gradlew assembleRelease --build-cache --parallel -PappPatcherNdkVersion="$NDK_VERSION"
+          else
+            ./gradlew assembleRelease --build-cache --parallel
+          fi
+      - name: Kiểm tra .so native và chữ ký APK
+        run: |
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          echo "APK: $APK"
+          python3 - "$APK" <<'PYEOF'
+          import sys, zipfile
+          apk = sys.argv[1]
+          z = zipfile.ZipFile(apk)
+          libs = [i for i in z.infolist() if i.filename.startswith("lib/") and i.filename.endswith(".so")]
+          for i in libs:
+              print(i.filename, i.file_size, "stored" if i.compress_type == zipfile.ZIP_STORED else f"compressed({i.compress_type})")
+          required = {"lib/arm64-v8a/libdexkit.so", "lib/arm64-v8a/libzalo_recorder_guard.so", "lib/arm64-v8a/libphotos_build.so"}
+          present = {i.filename for i in libs}
+          missing = required - present
+          if missing:
+              print("::error::APK thiếu thư viện native: " + ", ".join(sorted(missing)))
+              sys.exit(1)
+          compressed = [i.filename for i in libs if i.compress_type != zipfile.ZIP_STORED]
+          if compressed:
+              print("::error::.so bị nén trong APK, tiến trình app đích không nạp trực tiếp được: " + ", ".join(compressed))
+              sys.exit(1)
+          print("Đủ .so arm64, đóng gói không nén.")
+          PYEOF
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(ls "$SDK"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::Không tìm thấy apksigner trong Android SDK trên runner"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "Chữ ký APK verify OK: $APK"
+          ZIPALIGN="$(ls "$SDK"/build-tools/*/zipalign 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$ZIPALIGN" ]; then
+            echo "::error::Không tìm thấy zipalign trong Android SDK trên runner"
+            exit 1
+          fi
+          "$ZIPALIGN" -c -P 16 -v 4 "$APK"
+          echo "zipalign căn trang 16 KB OK: $APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppPatcher-apk
+          path: app/build/outputs/apk/release/*.apk
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AppPatcher-apk
+          path: apk
+      - name: Tạo Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Không đọc được versionName trong app/build.gradle.kts"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          APK="$(ls apk/*.apk | head -n 1)"
+          cp "$APK" "AppPatcher-$TAG.apk"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::Tag $TAG đã tồn tại, không ghi đè Release cũ. Tăng version rồi đẩy lại."
+            exit 1
+          fi
+          sha256sum "AppPatcher-$TAG.apk" > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" "AppPatcher-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" --title "AppPatcher $TAG" --generate-notes
+          echo "Đã tạo Release $TAG"
