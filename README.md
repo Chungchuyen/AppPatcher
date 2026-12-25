@@ -1,134 +1,194 @@
 # AppPatcher
 
-Một module LSPosed duy nhất để vá **Facebook, TikTok, Zalo, Messenger,
-Google Photos và Gmail**: 6 module, 7 gói — chặn quảng cáo, tải media,
-quyền riêng tư và nhiều tuỳ chọn khác. Chỉ tiếng Việt.
+[![Build APK](https://github.com/Chungchuyen/AppPatcher/actions/workflows/build.yml/badge.svg)](https://github.com/Chungchuyen/AppPatcher/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/Chungchuyen/AppPatcher)](https://github.com/Chungchuyen/AppPatcher/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
-- Facebook (`com.facebook.katana`)
-- TikTok (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`)
-- Zalo (`com.zing.zalo`)
-- Messenger (`com.facebook.orca`)
-- Google Photos (`com.google.android.apps.photos`)
-- Gmail (`com.google.android.gm`)
+A single LSPosed module that patches **Facebook, TikTok, Zalo, Messenger,
+Google Photos and Gmail** — six modules covering seven packages — for ad
+blocking, media downloading, privacy controls and many smaller tweaks.
+The user interface is Vietnamese only.
 
-## Quy tắc áp dụng cài đặt — cả 6 module
+> **Status:** actively developed and tested on the maintainer's device.
+> Target apps update frequently, so individual hooks can break until the
+> module is updated. See [Known issues](#known-issues-and-limitations).
 
-Từ Đợt B/C: **mỗi module chỉ đọc cài đặt một lần lúc khởi động tiến trình
-app đích, không còn vòng refresh/polling định kỳ** để cập nhật cài đặt.
-Đổi công tắc trong AppPatcher thì **buộc dừng app đích rồi mở lại mới áp
-dụng**, cho cả 6 module (Facebook, TikTok, Zalo, Messenger, Google Photos,
-Gmail). Buộc dừng: vào Cài đặt hệ thống → Ứng dụng → app đích → Buộc dừng,
-hoặc dùng nút khởi động lại trong màn hình cài đặt của từng module (nếu có).
+## Overview
 
-Lưu ý:
-- Facebook: hook đã cài vẫn đọc công tắc mỗi lần gọi (cache snapshot 1 giây),
-  nên tắt một tính năng giữa phiên vẫn có tác dụng cho tới khi khởi động lại;
-  nhưng hook chỉ được cài khi công tắc bật lúc khởi động.
-- Messenger: số liệu chẩn đoán chỉ gửi một lần lúc khởi động Messenger,
-  không cập nhật theo thời gian thực nữa.
-- Zalo: số hit SelfCheck chỉ đếm trong bộ nhớ, không ghi prefs định kỳ;
-  trạng thái cài đặt/lỗi vẫn báo ngay khi sự kiện xảy ra.
-- TikTok: AutoScroll, Overlay chống burn-in và ResumePosition vẫn dùng timer
-  vì đó là bản chất của tính năng (tự cuộn / di chuyển overlay / lấy mẫu vị
-  trí), không phải vòng refresh cài đặt; cả ba đều dừng khi TikTok vào nền
-  hoặc khi công tắc tắt.
-- Kill-switch: tắt một module bằng cách bỏ tick phạm vi của nó trong LSPosed
-  rồi khởi động lại máy (hoặc buộc dừng app đích); không có công tắc tổng
-  trong app.
+AppPatcher merges several existing open-source Xposed modules into one APK
+with one settings app, keeping each upstream module's original hooking
+mechanism rather than reimplementing it. It exists so the maintainer can
+run one module instead of six, with a consistent interface and a single
+update channel.
 
-Giao diện lấy **app TikTok Patch gốc làm nền**: mở AppPatcher là vào màn hình
-chính đúng cấu trúc/phong cách giao diện cài đặt gốc của TikTok Patch (tiêu đề
-lớn thu gọn, dòng trạng thái, thẻ bo 16dp, bảng màu đơn sắc), từ đó vào cài
-đặt Facebook, TikTok và Zalo. Cài đặt TikTok vẫn mở ngay trong TikTok như bản
-gốc và giữ nguyên cài đặt cũ; màn hình Facebook/Zalo dùng cùng bảng màu đơn
-sắc đó.
+| Target app | Package(s) | Upstream module |
+|---|---|---|
+| Facebook | `com.facebook.katana` | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) 1.27 |
+| TikTok | `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill` | [hik0w/TiktokPatchXposed](https://github.com/hik0w/TiktokPatchXposed) 4.5.0 |
+| Zalo | `com.zing.zalo` | [amarinne/zalo-patch](https://github.com/amarinne/zalo-patch) 0.6.1 |
+| Messenger | `com.facebook.orca` | FacebookGoodies (YMGPwcca), Messenger part only, for Messenger 584.1–590.0 |
+| Google Photos | `com.google.android.apps.photos` | PixelMask (kinginu) |
+| Gmail | `com.google.android.gm` | Gmail Hide Ads (MrxSiN) |
 
-## Nguồn gộp
+Upstream versions, merge notes and the upstream-check schedule are
+recorded in [`UPSTREAM.md`](UPSTREAM.md).
 
-| App | Module gốc | Phiên bản gộp | Giấy phép |
-|---|---|---|---|
-| Facebook | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) | 1.27 | Không có file LICENSE trong repo gốc |
-| TikTok | [hik0w/TiktokPatchXposed](https://github.com/hik0w/TiktokPatchXposed) | 4.5.0 | MIT (`LICENSE-TIKTOK.txt`) |
-| Zalo | [amarinne/zalo-patch](https://github.com/amarinne/zalo-patch) | 0.6.1 | MIT (`LICENSE-ZALO.txt`) |
-| Messenger | FacebookGoodies (YMGPwcca) — chỉ phần Messenger | 584.1–590.0 | Apache-2.0 (`LICENSE-FacebookGoodies.txt`) |
-| Google Photos | PixelMask (kinginu) | Xem `UPSTREAM.md` | MIT (`LICENSE-PixelMask.txt`) |
-| Gmail | Gmail Hide Ads (MrxSiN) | Xem `UPSTREAM.md` | GPL-3.0 (`LICENSE-GmailHideAds.txt`) |
+## Features
 
-Chi tiết nguồn, phiên bản đã gộp và lịch kiểm upstream: xem `UPSTREAM.md`.
+- **Facebook** — blocks ads across Feed, Stories, Reels, Marketplace and
+  games using the upstream DexKit discovery mechanism; video download
+  button; account switching; encrypted session export/import
+  (AES-256-GCM with a user password; legacy plain exports still import).
+- **TikTok** — ad removal, video download, auto-scroll, burn-in
+  protection overlay, playback position resume, region simulation
+  controls (off by default). Settings open inside TikTok, as upstream,
+  and existing TikTok settings are preserved.
+- **Zalo** — the upstream Zalo Patch feature set: privacy and chat
+  tweaks, call-recording controls, translation, notification ad
+  filtering (needs notification-access permission), developer tools and
+  diagnostics.
+- **Messenger** — FacebookGoodies Messenger tweaks, including
+  seen-receipt exceptions and a diagnostics screen.
+- **Google Photos** — PixelMask feature spoofing.
+- **Gmail** — hides ads in Gmail.
 
-DexKit (LGPL-3.0) đóng gói nguyên bản, xem `app/src/main/assets/dexkit-notices.txt`.
-File `LICENSE` (GPL-3.0) giữ nguyên từ bản gộp trước.
+## How settings are applied
 
-Phần chặn quảng cáo Facebook giữ đúng cơ chế của app gốc (discovery/DexKit,
-cache, mặc định công tắc từng bề mặt Feed/Stories/Reels/Marketplace/game).
-Cache dò hook không bị xoá khi tăng phiên bản AppPatcher; chỉ quét lại khi
-Facebook cập nhật hoặc khi `CACHE_SCHEMA`/`BANNER_SCHEMA` đổi.
+Each module reads its settings once when the target app's process starts;
+there is no periodic polling. After changing a toggle, **force-stop the
+target app and reopen it** (system Settings → Apps → target app → Force
+stop, or the restart button in a module's settings where available).
 
-## Cài đặt
+- Facebook hooks, once installed, re-read toggles on each call (1-second
+  snapshot cache), so turning a feature off mid-session works until the
+  next restart; a hook is only installed if its toggle was on at startup.
+- Most Zalo toggles need a Zalo restart; the translation group applies
+  immediately.
+- Messenger diagnostics are sent once at Messenger startup.
+- TikTok AutoScroll, the burn-in overlay and ResumePosition use timers
+  inherent to those features; they stop in the background or when off.
+- No master switch: disable a module by unticking its LSPosed scope and
+  rebooting (or force-stopping the target app).
 
-1. Cài APK AppPatcher.
-2. **Gỡ hoặc tắt các module riêng cũ** (Facebook App Ads Remover,
-   TiktokPatchXposed, Zalo Patch) để tránh hai bản cùng vá một app.
-3. Mở LSPosed, bật **AppPatcher**, tick phạm vi:
-   - Facebook (`com.facebook.katana`)
-   - TikTok (`com.zhiliaoapp.musically`, và/hoặc `com.ss.android.ugc.trill`)
-   - Zalo (`com.zing.zalo`)
-   - Messenger (`com.facebook.orca`)
-   - Google Photos (`com.google.android.apps.photos`)
-   - Gmail (`com.google.android.gm`)
-4. Khởi động lại máy (hoặc buộc dừng từng app đích rồi mở lại).
-5. Mở AppPatcher, bấm vào từng app để chỉnh cài đặt.
-   Riêng TikTok, cài đặt mở ngay trong TikTok.
+## Compatibility
 
-Yêu cầu: Android 10 trở lên, root, LSPosed/Vector hỗ trợ libxposed API 102, máy arm64.
+- Android 10 or newer (`minSdk 29`), arm64, root.
+- LSPosed/Vector with libxposed API 102 support.
+- Messenger features support Messenger **584.1–590.0** only; outside that
+  range they disable themselves.
+- Facebook/TikTok hooks are rediscovered on-device with DexKit after
+  target updates. Zalo uses bundled symbol profiles plus on-device
+  DexKit resolution, with an optional online catalog (below).
 
-Lưu ý:
+## Installation
 
-- Cài đặt TikTok cũ được giữ nguyên vì nằm trong dữ liệu của TikTok.
-  Cài đặt Facebook/Zalo của module riêng cũ không tự chuyển sang.
-- Lần đầu mở Facebook sau khi cài (hoặc sau khi Facebook cập nhật), module
-  cần vài phút quét DexKit để tìm điểm chặn quảng cáo; trong lúc quét quảng
-  cáo có thể vẫn hiện và chưa có nút tải video. Hãy để Facebook mở yên
-  3–5 phút, không buộc dừng giữa chừng, rồi kiểm tra lại.
-- Sau mỗi lần cập nhật AppPatcher, mở app một lần rồi khởi động lại Zalo
-  để cấu hình Zalo được phát lại.
-- Tính năng lọc thông báo quảng cáo Zalo cần cấp quyền truy cập thông báo
-  cho AppPatcher trong Cài đặt hệ thống.
-- Báo cáo chẩn đoán Zalo (mục Developer) gửi lên máy chủ của tác giả gốc
-  khi người dùng bấm gửi, như bản gốc. Tự cập nhật của Zalo Patch gốc không
-  còn: cập nhật AppPatcher qua Release của repo này.
-- Catalog Zalo tự fetch khi miss và tự upload bằng chứng symbol lên
-  `catalog.eza.dpdns.org` khi catalog miss — xem `UPSTREAM.md`.
-  Đây là hành vi tự động của code Zalo gốc được giữ lại, không phải
-  người dùng bấm gửi thủ công.
+1. Download the APK from the
+   [latest release](https://github.com/Chungchuyen/AppPatcher/releases/latest)
+   and install it.
+2. Uninstall or disable the old standalone modules (Facebook App Ads
+   Remover, TiktokPatchXposed, Zalo Patch).
+3. In LSPosed, enable **AppPatcher** and tick the scopes you use:
+   Facebook, TikTok (one or both packages), Zalo, Messenger, Google
+   Photos, Gmail. Scope showing 6/7 is normal with one TikTok variant.
+4. Reboot, or force-stop each target app and reopen it.
+5. Open AppPatcher and tap an app to configure it. TikTok settings open
+   inside TikTok.
 
-## Khoá ký — threat model
+Notes: TikTok settings are kept (stored in TikTok's data); Facebook/Zalo
+settings from standalone modules do not migrate. On first Facebook launch
+after install or a Facebook update, DexKit needs a few minutes to find
+the ad-blocking points — leave Facebook open 3–5 minutes, then check
+again. After updating AppPatcher, open it once, then restart Zalo. Zalo
+notification ad filtering needs notification-access permission.
 
-APK build từ repo này được ký bằng khoá `app/keystore/apppatcher.p12`
-nằm công khai trong repo, mật khẩu ghi trong `app/build.gradle.kts`,
-debug/release dùng chung khoá. Nghĩa là ai clone repo cũng ký được APK
-cài đè lên bản đang dùng, và permission mức signature **không dùng để
-phân biệt bản chính thức**. Dùng bản build từ repo này nghĩa là chấp nhận
-rủi ro đó. Đây là quyết định đã ghi nhận ở Đợt C, không đổi khoá trong
-đợt này; nếu đổi khoá sau này thì phải gỡ/cài lại app và bật lại scope
-LSPosed.
+### Zalo symbol catalog
 
-## Build
+The Zalo module can fetch symbol profiles from the upstream author's
+catalog server (`catalog.eza.dpdns.org`) and, on a catalog miss, upload
+symbol evidence, as upstream does. Controlled by the **Automatic
+compatibility catalog** toggle (AppPatcher → Zalo → Developer tools →
+Compatibility catalog), on by default. Off keeps everything on-device;
+hook locations are then resolved locally with DexKit, slower on first
+launch after a Zalo update.
 
-Đẩy code lên nhánh `main` trên GitHub là tự build và tự ra Release
-theo `versionName` trong `app/build.gradle.kts` (xem `.github/workflows/build.yml`).
+## Building
 
-Pull request vào `main` chỉ build để kiểm tra, không tạo Release.
-Tag đã tồn tại thì build release fail ngay, không ghi đè APK cũ —
-cùng một version ở hai thời điểm không được là hai binary khác nhau.
-
-Build được tối ưu cho nhanh: không lint, không minify/R8, chỉ arm64,
-cache Gradle giữa các lần build, dùng SDK/NDK/CMake có sẵn trên runner.
-
-Build thủ công:
+Pushing to `main` builds and publishes a release automatically
+([`.github/workflows/build.yml`](.github/workflows/build.yml)); pull
+requests only build. The tag comes from `versionName` in
+`app/build.gradle.kts`; an existing tag fails the release job instead of
+overwriting an APK.
 
 ```shell
 ./gradlew assembleRelease
 ```
 
-APK nằm ở `app/build/outputs/apk/release/`.
+APK output: `app/build/outputs/apk/release/`. Release signing reads the
+keystore from GitHub Actions Secrets (`KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); no signing key or
+password is stored in this repository. A local release build needs those
+environment variables and `app/keystore/apppatcher.p12`. Builds are
+optimized for speed: no lint, no minification/R8, arm64 only, Gradle
+caching.
+
+## Project structure
+
+```text
+app/src/main/java/   Module code, grouped by target app / upstream module
+app/src/main/assets/ Bundled assets (DexKit notices, symbol profiles)
+changelog/           Per-version release notes (Vietnamese)
+.github/workflows/   CI build and release workflow
+UPSTREAM.md          Upstream modules, merged versions, check schedule
+RULES.md             Maintainer rules for this project
+```
+
+## Troubleshooting
+
+- **Facebook ads still show** — leave Facebook open 3–5 minutes for the
+  DexKit scan, restart Facebook, check the scope is ticked.
+- **Toggle has no effect** — force-stop and reopen the target app.
+- **Scope 6/7** — one TikTok variant installed; expected.
+- **Zalo features missing after a Zalo update** — open AppPatcher once,
+  restart Zalo; some features may stay off until an AppPatcher update.
+- **Messenger features off** — check Messenger is within 584.1–590.0.
+
+## Known issues and limitations
+
+- The Zalo catalog check reports `module_too_old` because the catalog
+  server compares AppPatcher's version code against the upstream
+  module's minimum. Bundled profiles and on-device resolution are
+  unaffected; downloading newer catalog profiles is unavailable until
+  fixed.
+- Hooks depend on target-app internals and can break on their updates,
+  especially Zalo and Messenger.
+- Interface is Vietnamese only.
+
+## Uninstallation
+
+Disable AppPatcher in LSPosed (or untick all scopes), reboot, uninstall
+the APK. Target apps return to stock behavior; TikTok settings stored by
+the module remain in TikTok's data until it is cleared.
+
+## Changelog
+
+Per-version notes in [`changelog/`](changelog/) and on the
+[Releases](https://github.com/Chungchuyen/AppPatcher/releases) page.
+
+## Credits
+
+Merged upstream work is listed in [Overview](#overview); details in
+[`UPSTREAM.md`](UPSTREAM.md). DexKit (LGPL-3.0) is bundled unmodified;
+see `app/src/main/assets/dexkit-notices.txt`.
+
+## Disclaimer
+
+This module modifies third-party apps on a rooted device; use at your
+own risk. Not affiliated with Meta, ByteDance, VNG, or Google.
+
+## License
+
+GPL-3.0 — see [`LICENSE`](LICENSE). Upstream components keep their own
+licenses: `LICENSE-TIKTOK.txt`, `LICENSE-ZALO.txt` (MIT),
+`LICENSE-FacebookGoodies.txt` (Apache-2.0), `LICENSE-PixelMask.txt`
+(MIT), `LICENSE-GmailHideAds.txt` (GPL-3.0). The upstream Facebook
+repository contains no license file.
