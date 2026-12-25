@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ZaloPatch" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/zp_primary</item>
+        <item name="colorSecondary">@color/zp_secondary</item>
+        <item name="colorSurface">@color/zp_surface</item>
+        <item name="colorSurfaceVariant">@color/zp_surface_variant</item>
+        <item name="android:colorAccent">@color/zp_primary</item>
+        <item name="android:navigationBarColor">@color/zp_page_background</item>
+        <item name="android:statusBarColor">@color/zp_page_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/zp_page_background</item>
+        <!-- AndroidX Preference builds its list/dialog with AppCompat AlertDialog, which
+             resolves alertDialogTheme. Without this the selector is stock Android. -->
+        <item name="alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+    </style>
+
+    <style name="TextAppearance.ZaloPatch.Footer"
+        parent="TextAppearance.Material3.BodySmall" />
+
+    <!-- Màu nổi bật có sẵn của shell (UiPrefs accent): ZpUiTheme áp overlay này
+         lúc tạo màn hình để dialog/nút/radio theo accent. Mặc định (trống =
+         #1A8CFF) đã là zp_primary nên không cần overlay. -->
+    <style name="ThemeOverlay.ZaloPatch.Accent.00A86B" parent="">
+        <item name="colorPrimary">#00A86B</item>
+        <item name="colorSecondary">#00A86B</item>
+        <item name="colorControlActivated">#00A86B</item>
+        <item name="android:colorAccent">#00A86B</item>
+    </style>
+    <style name="ThemeOverlay.ZaloPatch.Accent.FF7A00" parent="">
+        <item name="colorPrimary">#FF7A00</item>
+        <item name="colorSecondary">#FF7A00</item>
+        <item name="colorControlActivated">#FF7A00</item>
+        <item name="android:colorAccent">#FF7A00</item>
+    </style>
+    <style name="ThemeOverlay.ZaloPatch.Accent.FF2E7E" parent="">
+        <item name="colorPrimary">#FF2E7E</item>
+        <item name="colorSecondary">#FF2E7E</item>
+        <item name="colorControlActivated">#FF2E7E</item>
+        <item name="android:colorAccent">#FF2E7E</item>
+    </style>
+    <style name="ThemeOverlay.ZaloPatch.Accent.7C4DFF" parent="">
+        <item name="colorPrimary">#7C4DFF</item>
+        <item name="colorSecondary">#7C4DFF</item>
+        <item name="colorControlActivated">#7C4DFF</item>
+        <item name="android:colorAccent">#7C4DFF</item>
+    </style>
+    <style name="ThemeOverlay.ZaloPatch.Accent.E53935" parent="">
+        <item name="colorPrimary">#E53935</item>
+        <item name="colorSecondary">#E53935</item>
+        <item name="colorControlActivated">#E53935</item>
+        <item name="android:colorAccent">#E53935</item>
+    </style>
+    <style name="ThemeOverlay.ZaloPatch.Accent.00ACC1" parent="">
+        <item name="colorPrimary">#00ACC1</item>
+        <item name="colorSecondary">#00ACC1</item>
+        <item name="colorControlActivated">#00ACC1</item>
+        <item name="android:colorAccent">#00ACC1</item>
+    </style>
+
+</resources>

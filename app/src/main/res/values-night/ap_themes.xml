@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AppPatcher" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#EDEEF0</item>
+        <item name="colorOnPrimary">#0A0A0B</item>
+        <item name="colorPrimaryContainer">#26282D</item>
+        <item name="colorOnPrimaryContainer">#EDEEF0</item>
+        <item name="colorSecondary">#EDEEF0</item>
+        <item name="colorSurface">#141518</item>
+        <item name="colorOnSurface">#EDEEF0</item>
+        <item name="colorSurfaceVariant">#1E1F23</item>
+        <item name="colorOnSurfaceVariant">#8A8F98</item>
+        <item name="android:colorAccent">#EDEEF0</item>
+        <item name="android:windowBackground">#0A0A0B</item>
+        <item name="android:statusBarColor">#0A0A0B</item>
+        <item name="android:navigationBarColor">#0A0A0B</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+    </style>
+</resources>

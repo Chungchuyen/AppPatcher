@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Màu nền adaptive icon lấy nguyên từ FacebookGoodies (Apache-2.0). -->
+    <color name="icon_background">#1877F2</color>
+    <!-- Bảng màu màn hình Zalo đồng bộ Coogle/COUI của shell AppPatcher
+         (nền #F5F6F8, thẻ trắng; xem ZpUiTheme). -->
+    <color name="zp_primary">#1A8CFF</color>
+    <color name="zp_secondary">#1A8CFF</color>
+    <color name="zp_surface">#FFFFFF</color>
+    <color name="zp_surface_variant">#F2F2F4</color>
+    <color name="zp_on_surface">#0D0D0F</color>
+
+    <!-- Settings surface system. Use explicit colors here. Drawables must not depend on theme
+         attributes, because an unresolved attribute crashed row inflation in an earlier build. -->
+    <color name="zp_page_background">#F5F6F8</color>
+    <color name="zp_row_surface">#FFFFFF</color>
+    <color name="zp_row_ripple">#1A0D0D0F</color>
+    <color name="zp_row_divider">#E3E3E6</color>
+    <color name="zp_text_secondary">#6B6F78</color>
+    <color name="zp_chip_surface">#F2F2F4</color>
+    <color name="zp_main_switch_surface">#EBEBED</color>
+    <color name="zp_main_switch_text">#0D0D0F</color>
+    <color name="zp_main_switch_text_secondary">#6B6F78</color>
+    <color name="zp_main_switch_ripple">#1A0D0D0F</color>
+
+    <color name="zp_restart_scrim">#33000000</color>
+
+    <color name="zp_status_active">#248A3D</color>
+    <color name="zp_status_warn">#B45309</color>
+    <color name="zp_status_error">#B3261E</color>
+    <color name="zp_status_neutral">#6B6F78</color>
+</resources>

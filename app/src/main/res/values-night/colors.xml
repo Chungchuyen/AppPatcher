@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bảng màu tối đồng bộ Coogle/COUI của shell: nền #0F1012, thẻ #28282A
+         (trắng mờ 10% quy đặc). AMOLED: ZpUiTheme ép nền/toolbar đen tuyền. -->
+    <color name="zp_primary">#1A8CFF</color>
+    <color name="zp_secondary">#1A8CFF</color>
+    <color name="zp_surface">#28282A</color>
+    <color name="zp_surface_variant">#2E2F31</color>
+    <color name="zp_on_surface">#EDEEF0</color>
+
+    <color name="zp_page_background">#0F1012</color>
+    <color name="zp_row_surface">#28282A</color>
+    <color name="zp_row_ripple">#33EDEEF0</color>
+    <color name="zp_row_divider">#38393C</color>
+    <color name="zp_text_secondary">#8A8F98</color>
+    <color name="zp_chip_surface">#333435</color>
+    <color name="zp_main_switch_surface">#333435</color>
+    <color name="zp_main_switch_text">#EDEEF0</color>
+    <color name="zp_main_switch_text_secondary">#8A8F98</color>
+    <color name="zp_main_switch_ripple">#33EDEEF0</color>
+
+    <color name="zp_restart_scrim">#66000000</color>
+
+    <color name="zp_status_active">#30D158</color>
+    <color name="zp_status_warn">#FBBF24</color>
+    <color name="zp_status_error">#FFB4AB</color>
+    <color name="zp_status_neutral">#8A8F98</color>
+</resources>
