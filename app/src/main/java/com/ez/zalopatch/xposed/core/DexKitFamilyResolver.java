@@ -163,7 +163,7 @@ final class DexKitFamilyResolver {
                 && checked.webviewExternalize && checked.telemetryDao && checked.remoteConfig
                 && checked.callRecording
                 && checked.inboxRows && checked.bottomTabsSymbols && checked.chatReaction
-                && checked.zinstantSymbols && checked.originalPhoto && checked.adtima && checked.storyAds
+                && checked.zinstantSymbols() && checked.originalPhoto && checked.adtima && checked.storyAds
                 && checked.reactionSend && checked.recall && checked.miniChat
                 && checked.translation && checked.notifications && checked.updatePopups
                 && checked.callConfirm && checked.conversationProtection && checked.chatLimits
