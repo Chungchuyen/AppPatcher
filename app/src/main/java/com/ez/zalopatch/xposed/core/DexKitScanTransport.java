@@ -4,7 +4,10 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.database.Cursor;
+import android.media.AudioManager;
 import android.os.Bundle;
+import android.os.Process;
+import android.os.SystemClock;
 
 import com.apppatcher.module.BuildConfig;
 import com.ez.zalopatch.DexKitCache;
@@ -24,6 +27,51 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class DexKitScanTransport {
     private static final AtomicBoolean FAMILY_SCAN_KICKED = new AtomicBoolean(false);
+
+    // v1.3.6: a cold DexKit scan (3 Java workers + 4 native threads + APK hash)
+    // must not compete with Zalo waking up for an incoming call: on the first
+    // call after Zalo slept, the scan coincided with the outgoing voice going
+    // silent. The scan result only ever applies at the next restart, so
+    // deferring it costs nothing functionally. Wait until the process is past
+    // its cold-start window and no call audio mode is active; give up for this
+    // process after the cap and let the next cold start retry.
+    private static final long SCAN_MIN_PROCESS_AGE_MS = 120_000L;
+    private static final long SCAN_POLL_MS = 10_000L;
+    private static final long SCAN_MAX_WAIT_MS = 20L * 60_000L;
+
+    /** Blocks the scan worker until Zalo is warm and not in a call. */
+    static boolean waitForQuietWindow(Context context) {
+        long deadline = SystemClock.elapsedRealtime() + SCAN_MAX_WAIT_MS;
+        while (true) {
+            long processAge = SystemClock.elapsedRealtime()
+                    - Process.getStartElapsedRealtime();
+            if (processAge >= SCAN_MIN_PROCESS_AGE_MS && !callAudioActive(context)) {
+                return true;
+            }
+            long remaining = deadline - SystemClock.elapsedRealtime();
+            if (remaining <= 0L) {
+                return false;
+            }
+            try {
+                Thread.sleep(Math.min(SCAN_POLL_MS, remaining));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+    }
+
+    private static boolean callAudioActive(Context context) {
+        try {
+            AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) return false;
+            int mode = audio.getMode();
+            return mode == AudioManager.MODE_IN_CALL
+                    || mode == AudioManager.MODE_IN_COMMUNICATION;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     private DexKitScanTransport() {
     }

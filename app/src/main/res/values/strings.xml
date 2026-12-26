@@ -190,7 +190,7 @@
     <string name="zp_tweak_passcode_grace_summary">Giữ Zalo mở khóa trong khoảng thời gian bên dưới thay vì mức tối đa 30 giây của Zalo.</string>
     <string name="zp_passcode_grace_title">Thời gian miễn nhập mã ứng dụng</string>
     <string name="zp_tweak_call_recording_probe">Thăm dò ghi âm cuộc gọi</string>
-    <string name="zp_tweak_call_recording_probe_summary">Chỉ thu thập trạng thái cuộc gọi. Không lưu âm thanh.</string>
+    <string name="zp_tweak_call_recording_probe_summary">Chỉ thu thập trạng thái cuộc gọi, không móc vào đường tiếng, không lưu âm thanh. Chỉ bật khi chẩn đoán; nâng cấp lên v1.3.6 sẽ tự tắt một lần.</string>
     <string name="zp_tweak_hide_message_ads">Ẩn quảng cáo trong Tin nhắn</string>
     <string name="zp_tweak_hide_feed_ads">Ẩn quảng cáo trong Nhật ký</string>
     <string name="zp_tweak_disable_sponsored_placements">Tắt vị trí tài trợ trong khoảnh khắc/cộng đồng</string>

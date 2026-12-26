@@ -189,12 +189,19 @@ final class DexKitZinstantResolver {
                 ? context.getApplicationContext() : context;
         final DexKitScanTransport.HostIdentity snapshot = host;
         final int previousAttempts = previousPartialAttempts;
-        SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending", "scan started",
-                "cold scan off the UI thread; cache applies at the next restart", "");
+        SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending", "scan deferred",
+                "waiting for a quiet window (warm process, no call); "
+                        + "cache applies at the next restart", "");
         Thread worker = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
+                    if (!DexKitScanTransport.waitForQuietWindow(appContext)) {
+                        SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale",
+                                "scan deferred", "no quiet window this process; "
+                                        + "retries at the next cold start", "");
+                        return;
+                    }
                     runScan(appContext, snapshot, previousAttempts);
                 } finally {
                     SCAN_RUNNING.set(false);
@@ -202,6 +209,7 @@ final class DexKitZinstantResolver {
             }
         }, "dexkit-scan");
         worker.setDaemon(true);
+        worker.setPriority(Thread.MIN_PRIORITY);
         worker.start();
     }
 

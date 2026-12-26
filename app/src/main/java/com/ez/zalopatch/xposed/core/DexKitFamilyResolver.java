@@ -217,10 +217,19 @@ final class DexKitFamilyResolver {
         }
         Context appContext = context.getApplicationContext() != null
                 ? context.getApplicationContext() : context;
-        SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "pending", "family scan started",
-                "cold scan off the UI thread; applies at the next restart", "");
+        SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "pending", "family scan deferred",
+                "waiting for a quiet window (warm process, no call); "
+                        + "result applies at the next restart", "");
         Thread worker = new Thread(() -> {
             try {
+                if (!DexKitScanTransport.waitForQuietWindow(appContext)) {
+                    SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "stale",
+                            "family scan deferred", "no quiet window this process; "
+                                    + "retries at the next cold start", "");
+                    SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale",
+                            "family scan deferred", "no quiet window this process", "");
+                    return;
+                }
                 runScan(appContext, host, previous, exact, fallback);
             } catch (Throwable throwable) {
                 SelfCheckRegistry.markStatus(FEATURE_SCAN, "failed", "family scan threw",
@@ -233,6 +242,7 @@ final class DexKitFamilyResolver {
             }
         }, "dexkit-family-scan");
         worker.setDaemon(true);
+        worker.setPriority(Thread.MIN_PRIORITY);
         worker.start();
     }
 
@@ -307,6 +317,7 @@ final class DexKitFamilyResolver {
         ExecutorService pool = Executors.newFixedThreadPool(3, runnable -> {
             Thread thread = new Thread(runnable, "dexkit-scan-worker");
             thread.setDaemon(true);
+            thread.setPriority(Thread.MIN_PRIORITY);
             return thread;
         });
         DexKitBridgeRunner.Session session = null;

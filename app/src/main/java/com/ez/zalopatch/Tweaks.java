@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 public final class Tweaks {
     public static final String PREFS_NAME = "tweaks";
     public static final String KEY_PREFS_SCHEMA_VERSION = "internal.prefs_schema_version";
-    public static final int PREFS_SCHEMA_VERSION = 7;
+    public static final int PREFS_SCHEMA_VERSION = 8;
 
     public static final String KEY_HIDE_DISCOVERY_TAB = "ui.hide_discovery_tab";
     public static final String KEY_HIDE_TIMELINE_TAB = "ui.hide_timeline_tab";

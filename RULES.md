@@ -291,3 +291,10 @@
   (`jniLibs.useLegacyPackaging=false`, extractNativeLibs=false) để tiến
   trình app đích nạp trực tiếp. Không bật R8 vòng này (reflection/
   resource theo tên).
+- Mất tiếng Zalo (v1.3.6): thăm dò ghi âm cuộc gọi không được hook callback
+  âm thanh theo gói (`onInAudioStream`/`onOutAudioStream`) — chỉ sự kiện vòng
+  đời một lần mỗi cuộc gọi; nâng cấp tự tắt thăm dò một lần (prefs schema 8).
+  Quét DexKit nền phải chờ cửa sổ yên (tiến trình ấm trên 2 phút + không có
+  cuộc gọi, ưu tiên luồng thấp nhất, quá 20 phút thì bỏ lượt này chờ lần khởi
+  động nguội sau) vì kết quả quét chỉ áp dụng ở lần khởi động lại sau; không
+  quét ngay lúc Zalo vừa thức dậy bởi cuộc gọi.

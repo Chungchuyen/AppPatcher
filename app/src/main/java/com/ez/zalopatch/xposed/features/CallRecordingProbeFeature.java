@@ -13,7 +13,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 
 import com.ez.zalopatch.xposed.core.XpHooks;
 import com.ez.zalopatch.xposed.core.XpReflect;
@@ -21,8 +20,14 @@ import com.ez.zalopatch.xposed.core.XpReflect;
 /**
  * Metadata-only prerequisite probe for call recording.
  *
- * This feature observes Zalo's existing call lifecycle and audio callbacks. It never registers an
+ * This feature observes Zalo's existing call lifecycle only. It never registers an
  * audio stream, reads sample values, writes files, or invokes Zalo's native recording functions.
+ *
+ * v1.3.6: the per-packet audio callbacks (onInAudioStream/onOutAudioStream) are no
+ * longer hooked at all. The probe sat directly on the voice path of every call and
+ * is the prime suspect for the outgoing voice intermittently going silent, worst on
+ * the first call after Zalo slept. Lifecycle/stream-registration events fire once
+ * per call and stay; nothing of this feature runs per audio packet any more.
  */
 public final class CallRecordingProbeFeature extends Feature {
     private static final String FEATURE_LIFECYCLE = "calls.recording_probe.lifecycle";
@@ -40,10 +45,7 @@ public final class CallRecordingProbeFeature extends Feature {
             "onCallState", "onCallAudioState", "onCallVideoState", "onIncomingCall", "onMakeCall",
             "onCallConfirmed", "onCallEnd", "onMeetingEnded", "onCallInit", "onCallAutoHangup",
             "onCallErr", "onCallJoinMeetingSuccess", "onCallJoinMeetingFailed");
-    private static final Set<String> AUDIO_METHODS = nameSet("onInAudioStream", "onOutAudioStream");
     private static final Set<String> HOOKED_METHODS = Collections.synchronizedSet(new HashSet<String>());
-    private static final AtomicLong IN_AUDIO_COUNT = new AtomicLong();
-    private static final AtomicLong OUT_AUDIO_COUNT = new AtomicLong();
 
     public CallRecordingProbeFeature(ClassLoader classLoader) {
         super(classLoader);
@@ -89,14 +91,8 @@ public final class CallRecordingProbeFeature extends Feature {
                     "PeerJNI in/out stream registration", "registration methods missing");
         }
 
-        int audioHooks = audioHookCount();
-        if (audioHooks > 0) {
-            SelfCheckRegistry.markInstalled(FEATURE_AUDIO,
-                    "CallCallback in/out stream metadata", audioHooks);
-        } else {
-            SelfCheckRegistry.markStale(FEATURE_AUDIO,
-                    "CallCallback in/out stream metadata", "no callback hooks installed");
-        }
+        SelfCheckRegistry.markDisabled(FEATURE_AUDIO,
+                "audio callbacks not hooked (removed v1.3.6, voice path stays untouched)");
     }
 
     private int hookActivities() {
@@ -142,11 +138,6 @@ public final class CallRecordingProbeFeature extends Feature {
                                 hookCallbackClass(arg.getClass());
                                 SelfCheckRegistry.markInstalled(FEATURE_LIFECYCLE,
                                         arg.getClass().getName() + " call callbacks", 1);
-                                int audioHooks = audioHookCount();
-                                if (audioHooks > 0) {
-                                    SelfCheckRegistry.markInstalled(FEATURE_AUDIO,
-                                            "CallCallback in/out stream metadata", audioHooks);
-                                }
                                 return;
                             }
                         }
@@ -193,7 +184,7 @@ public final class CallRecordingProbeFeature extends Feature {
                     continue;
                 }
                 String methodName = method.getName();
-                if (!LIFECYCLE_METHODS.contains(methodName) && !AUDIO_METHODS.contains(methodName)) {
+                if (!LIFECYCLE_METHODS.contains(methodName)) {
                     continue;
                 }
                 String signature = current.getName() + "#" + method.toGenericString();
@@ -206,8 +197,7 @@ public final class CallRecordingProbeFeature extends Feature {
                     count++;
                 } catch (Throwable throwable) {
                     HOOKED_METHODS.remove(signature);
-                    SelfCheckRegistry.markFailed(
-                            AUDIO_METHODS.contains(methodName) ? FEATURE_AUDIO : FEATURE_LIFECYCLE,
+                    SelfCheckRegistry.markFailed(FEATURE_LIFECYCLE,
                             current.getName() + "#" + methodName, throwable);
                 }
             }
@@ -221,40 +211,10 @@ public final class CallRecordingProbeFeature extends Feature {
             public void before(XpHooks.HookParam param) {
                 String methodName = method.getName();
                 String target = method.getDeclaringClass().getName() + "#" + methodName;
-                if (AUDIO_METHODS.contains(methodName)) {
-                    reportAudioShape(methodName, target, param.args);
-                    return;
-                }
                 SelfCheckRegistry.incrementHit(FEATURE_LIFECYCLE, target,
                         lifecycleDetail(methodName, param.args));
             }
         };
-    }
-
-    private static void reportAudioShape(String methodName, String target, Object[] args) {
-        AtomicLong counter = "onInAudioStream".equals(methodName) ? IN_AUDIO_COUNT : OUT_AUDIO_COUNT;
-        long callbackCount = counter.incrementAndGet();
-        if (callbackCount != 1L && callbackCount != 100L && callbackCount % 500L != 0L) {
-            return;
-        }
-        int arrayLength = -1;
-        int sampleCount = -1;
-        long timestamp = -1L;
-        if (args != null) {
-            for (Object arg : args) {
-                if (arg instanceof short[]) {
-                    arrayLength = ((short[]) arg).length;
-                } else if (arg instanceof Integer) {
-                    sampleCount = (Integer) arg;
-                } else if (arg instanceof Long) {
-                    timestamp = (Long) arg;
-                }
-            }
-        }
-        SelfCheckRegistry.incrementHit(FEATURE_AUDIO, target,
-                "stream=" + methodName + " array_length=" + arrayLength
-                        + " sample_count=" + sampleCount + " timestamp=" + timestamp
-                        + " callback_count=" + callbackCount);
     }
 
     private static String streamRegistrationDetail(String methodName, Object[] args) {
@@ -288,18 +248,6 @@ public final class CallRecordingProbeFeature extends Feature {
             }
         }
         return false;
-    }
-
-    private static int audioHookCount() {
-        int count = 0;
-        synchronized (HOOKED_METHODS) {
-            for (String signature : HOOKED_METHODS) {
-                if (signature.contains("onInAudioStream") || signature.contains("onOutAudioStream")) {
-                    count++;
-                }
-            }
-        }
-        return count;
     }
 
     private static Set<String> nameSet(String... values) {

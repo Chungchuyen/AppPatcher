@@ -63,6 +63,14 @@ public final class TweakStore {
             editor.putBoolean(Tweaks.KEY_HIDE_PROMO_SERVICES, false);
             changed = true;
         }
+        if (schemaVersion < 8) {
+            // v1.3.6: the call-recording probe sat on the voice path and is the
+            // prime suspect for outgoing voice going silent; force it off once
+            // on upgrade. The user can re-enable it for diagnostics (the audio
+            // callback hooks are gone, only per-call lifecycle events remain).
+            editor.putBoolean(Tweaks.KEY_CALL_RECORDING_PROBE, false);
+            changed = true;
+        }
         if (schemaVersion < Tweaks.PREFS_SCHEMA_VERSION) {
             editor.putInt(Tweaks.KEY_PREFS_SCHEMA_VERSION, Tweaks.PREFS_SCHEMA_VERSION);
             changed = true;
