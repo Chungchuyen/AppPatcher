@@ -1,7 +1,5 @@
 package com.ez.zalopatch;
 
-import com.apppatcher.module.BuildConfig;
-
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -13,6 +11,17 @@ import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 
 final class SymbolCatalogClient {
+    /**
+     * Version declared to the upstream symbol catalog. The catalog gate compares
+     * against upstream zalo-patch versionCodes (0.6.1 = 436, 0.6.2 = 447,
+     * 0.6.3 = 466); AppPatcher's own versionCode (37 for v1.3.7) lives in a
+     * different numbering space and always read as {@code module_too_old}.
+     * Declare the upstream base this build selectively ports (0.6.3) instead.
+     * This only affects the catalog request; automatic catalog fetch/upload
+     * stays governed by the user's catalog switch.
+     */
+    static final int CATALOG_MODULE_VERSION_CODE = 466;
+
     private SymbolCatalogClient() {
     }
 
@@ -28,7 +37,7 @@ final class SymbolCatalogClient {
                 return Result.failure("invalid_endpoint");
             }
             JSONObject request = requestBody(identity.versionCode, identity.versionName,
-                    identity.baseApkSha256, identity.signerSha256, BuildConfig.VERSION_CODE,
+                    identity.baseApkSha256, identity.signerSha256, CATALOG_MODULE_VERSION_CODE,
                     current == null ? 0 : current.sequence,
                     current == null ? null : current.digest, runtimeFramework);
             byte[] body = request.toString().getBytes(StandardCharsets.UTF_8);
@@ -42,7 +51,7 @@ final class SymbolCatalogClient {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("User-Agent", "ZaloPatch/" + BuildConfig.VERSION_CODE);
+            connection.setRequestProperty("User-Agent", "ZaloPatch/" + CATALOG_MODULE_VERSION_CODE);
             connection.setFixedLengthStreamingMode(body.length);
             try (OutputStream output = connection.getOutputStream()) {
                 output.write(body);

@@ -358,13 +358,21 @@ public final class InboxFeature extends Feature {
                     return;
                 }
                 String adapterName = adapter.getClass().getName();
-                if (loggedAdapterNames.add(adapterName)) {
-                    log("setAdapter observed: " + adapterName
-                            + " underMessages=" + underMessagesView(param.thisObject)
-                            + " inboxCandidate=" + isInboxAdapterCandidate(adapter.getClass()));
+                boolean loggedNew = loggedAdapterNames.add(adapterName);
+                boolean pinnedToOther = !discoveredAdapterClass.isEmpty()
+                        && !discoveredAdapterClass.equals(adapterName);
+                if (pinnedToOther && !loggedNew) {
+                    return;
                 }
-                if (underMessagesView(param.thisObject)
-                        || isInboxAdapterCandidate(adapter.getClass())) {
+                boolean underMessages = underMessagesView(param.thisObject);
+                boolean inboxCandidate = isInboxAdapterCandidate(adapter.getClass());
+                if (loggedNew) {
+                    log("setAdapter observed: " + adapterName
+                            + " underMessages=" + underMessages
+                            + " inboxCandidate=" + inboxCandidate);
+                }
+                if (shouldAttemptAdapterHook(
+                        discoveredAdapterClass, adapterName, underMessages, inboxCandidate)) {
                     Object ancestorView = findMessagesView(param.thisObject);
                     if (ancestorView != null) {
                         liveMessagesView = ancestorView;
@@ -566,16 +574,37 @@ public final class InboxFeature extends Feature {
             if (hideZStyleOaEnabled) SelfCheckRegistry.markInstalled(FEATURE_ZSTYLE_OA, adapterName, hooked);
             if (hideOaChatsEnabled) SelfCheckRegistry.markInstalled(FEATURE_OA_CHATS, adapterName, hooked);
         } else {
-            SelfCheckRegistry.markStale(FEATURE_FILTER, adapterName, "no List setter methods");
-            if (hideMediaEnabled) {
-                SelfCheckRegistry.markStale(FEATURE_MEDIA_BOX, adapterName,
-                        "no List setter methods");
+            // A non-inbox adapter seen after the inbox adapter is pinned (for
+            // example a media picker) must not overwrite the inbox rows with a
+            // stale state; only report when no inbox adapter is known yet.
+            if (shouldReportMissingListSetters(discoveredAdapterClass)) {
+                java.util.List<String> rows = new ArrayList<>();
+                rows.add(FEATURE_FILTER);
+                if (hideMediaEnabled) rows.add(FEATURE_MEDIA_BOX);
+                if (hideBusinessBoxEnabled) rows.add(FEATURE_BUSINESS_BOX);
+                if (hideZStyleOaEnabled) rows.add(FEATURE_ZSTYLE_OA);
+                if (hideOaChatsEnabled) rows.add(FEATURE_OA_CHATS);
+                for (String row : rows) {
+                    SelfCheckRegistry.markStale(row, adapterName, "no List setter methods");
+                }
             }
-            if (hideBusinessBoxEnabled) SelfCheckRegistry.markStale(FEATURE_BUSINESS_BOX, adapterName, "no List setter methods");
-            if (hideZStyleOaEnabled) SelfCheckRegistry.markStale(FEATURE_ZSTYLE_OA, adapterName, "no List setter methods");
-            if (hideOaChatsEnabled) SelfCheckRegistry.markStale(FEATURE_OA_CHATS, adapterName, "no List setter methods");
             throw new NoSuchMethodException(adapterName + " has no List setter methods");
         }
+    }
+
+    static boolean shouldAttemptAdapterHook(String discoveredAdapter, String candidateAdapter,
+                                            boolean underMessages, boolean inboxCandidate) {
+        if (candidateAdapter == null || candidateAdapter.isEmpty()) {
+            return false;
+        }
+        if (discoveredAdapter != null && !discoveredAdapter.isEmpty()) {
+            return discoveredAdapter.equals(candidateAdapter);
+        }
+        return underMessages || inboxCandidate;
+    }
+
+    static boolean shouldReportMissingListSetters(String discoveredAdapter) {
+        return discoveredAdapter == null || discoveredAdapter.isEmpty();
     }
 
     private static void markInboxTogglePreflight(String feature, boolean configured,

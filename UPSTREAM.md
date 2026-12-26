@@ -13,7 +13,7 @@ Ngày lập: 21/12/2026, theo rà soát AppPatcher v1.3.2.
 |---|---|---|---|
 | Facebook (`com.facebook.katana`) | Loukious/FacebookAppAdsRemover | 1.27 | Không có file LICENSE trong repo gốc |
 | TikTok (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`) | hik0w/TiktokPatchXposed | 4.5.0 | MIT (`LICENSE-TIKTOK.txt`) |
-| Zalo (`com.zing.zalo`) | amarinne/zalo-patch | 0.6.1 | MIT (`LICENSE-ZALO.txt`) |
+| Zalo (`com.zing.zalo`) | amarinne/zalo-patch | 0.6.1 + chọn lọc 0.6.2/0.6.3 (v1.3.7) | MIT (`LICENSE-ZALO.txt`) |
 | Messenger (`com.facebook.orca`) | FacebookGoodies (YMGPwcca) — chỉ phần Messenger | 584.1–590.0 | Apache-2.0 (`LICENSE-FacebookGoodies.txt`) |
 | Google Photos (`com.google.android.apps.photos`) | PixelMask (kinginu) | Chưa ghi phiên bản đã gộp trong repo | MIT (`LICENSE-PixelMask.txt`) |
 | Gmail (`com.google.android.gm`) | Gmail Hide Ads (MrxSiN) | Chưa ghi phiên bản đã gộp trong repo | GPL-3.0 (`LICENSE-GmailHideAds.txt`) |
@@ -27,6 +27,24 @@ Quy định từ nay: lần kiểm upstream tới phải ghi thêm vào bảng t
 cho mỗi nguồn: commit hash (hoặc tag/release) đã gộp, ngày kiểm,
 và phần nào đã sửa lệch so với gốc (nếu có). Không gộp bản upstream
 mới mà không ghi lại hash/tag của bản đó.
+
+## Cập nhật chọn lọc zalo-patch 0.6.2/0.6.3 (AppPatcher v1.3.7, 26/12/2026)
+
+- Mốc gốc: 0.6.1 tại commit `c5860cf`; 0.6.2 tag `v0.6.2` (`fd00a19`),
+  0.6.3 tag `v0.6.3` (`6e5ee27`). Đối chiếu từng mục, không chép nguyên cục.
+- Lấy: bản đồ Zalo 26.12.02 (261202901/261202903/261202911, giữ nguyên
+  261201901), bảo vệ thông báo cuộc gọi/cuộc gọi nhỡ khỏi lọc khuyến mãi và
+  tắt tiếng theo đợt, hook thông báo một lần mỗi lần đăng + lịch sử ghi nền,
+  holder thông báo 8 boolean (GroupAllMute), hàng phụ thuộc luật thông báo
+  tuỳ chỉnh, Zinstant theo bản đồ + kiểm tra cấu trúc, lớp phủ khởi động lại
+  theo giai đoạn, ghim adapter hộp thư sau chọn media, hàng đang hoạt động
+  trong Tự kiểm tra, khai version catalog theo nền gốc 466.
+- Bỏ: app nhân bản/Dual App/người dùng phụ, tiếng Trung/chọn ngôn ngữ,
+  cải thiện giao diện ghi âm, danh sách độ tin cậy cuộc gọi/thông báo +
+  Hoàn tác tạm dừng media (lớn, chạm đường cuộc gọi/root).
+- Giữ lệch riêng: gỡ hook audio thăm dò + hoãn quét DexKit cửa sổ yên
+  (v1.3.6), catalog tự động theo công tắc người dùng, giao diện COUI/tiếng
+  Việt, không polling SelfCheck.
 
 ## Lịch kiểm upstream
 

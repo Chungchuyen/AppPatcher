@@ -298,3 +298,16 @@
   cuộc gọi, ưu tiên luồng thấp nhất, quá 20 phút thì bỏ lượt này chờ lần khởi
   động nguội sau) vì kết quả quét chỉ áp dụng ở lần khởi động lại sau; không
   quét ngay lúc Zalo vừa thức dậy bởi cuộc gọi.
+- Cập nhật chọn lọc zalo-patch 0.6.2/0.6.3 (v1.3.7): thông báo cuộc gọi/
+  cuộc gọi nhỡ/báo thức/đang diễn ra/toàn màn hình/kênh cuộc gọi là thông báo
+  được bảo vệ — lọc khuyến mãi và tắt tiếng theo đợt không được chạm vào,
+  kể cả khi luật tuỳ chỉnh khớp. Zinstant mạng/script chỉ móc theo danh sách
+  phương thức trong bản đồ sau kiểm tra cấu trúc, không khôi phục danh sách
+  dự phòng ghi cứng. Adapter hộp thư đã nhận diện phải được ghim; adapter
+  khác (chọn media) không ghi đè trạng thái hộp thư. Catalog khai version
+  theo nền gốc đã port (`CATALOG_MODULE_VERSION_CODE` trong
+  `SymbolCatalogClient`, 466 = 0.6.3), không khai versionCode AppPatcher —
+  lệch hệ đánh số từng làm catalog báo `module_too_old`; catalog tự động
+  vẫn theo công tắc người dùng. Không lấy app nhân bản/người dùng phụ,
+  tiếng Trung/chọn ngôn ngữ, giao diện ghi âm, độ tin cậy cuộc gọi/Hoàn tác
+  tạm dừng media nếu Nguyễn không nói rõ.
