@@ -44,13 +44,16 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest --build-cache --parallel
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
           name: unit-test-results
           path: app/build/test-results/testDebugUnitTest/*.xml
+          retention-days: 1
   build:
     needs: test
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -124,23 +127,10 @@ jobs:
           fi
           "$ZIPALIGN" -c -P 16 -v 4 "$APK"
           echo "zipalign căn trang 16 KB OK: $APK"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AppPatcher-apk
-          path: app/build/outputs/apk/release/*.apk
-  release:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: AppPatcher-apk
-          path: apk
+      # Không upload artifact APK (tiết kiệm Actions storage): Release tạo ngay
+      # trong job build từ APK local, APK đính vào Release như cũ.
       - name: Tạo Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -150,7 +140,7 @@ jobs:
             exit 1
           fi
           TAG="v$VERSION"
-          APK="$(ls apk/*.apk | head -n 1)"
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           cp "$APK" "AppPatcher-$TAG.apk"
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "::error::Tag $TAG đã tồn tại, không ghi đè Release cũ. Tăng version rồi đẩy lại."
