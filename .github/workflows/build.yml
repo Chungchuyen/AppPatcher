@@ -142,11 +142,18 @@ jobs:
           TAG="v$VERSION"
           APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           cp "$APK" "AppPatcher-$TAG.apk"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::Tag $TAG đã tồn tại, không ghi đè Release cũ. Tăng version rồi đẩy lại."
-            exit 1
-          fi
           sha256sum "AppPatcher-$TAG.apk" > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$TAG" "AppPatcher-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" --title "AppPatcher $TAG" --generate-notes
-          echo "Đã tạo Release $TAG"
+          # Giống OnePlus Ace3V: Release đã có thì ghi đè APK/SHA256SUMS bằng
+          # bản build mới nhất, chưa có thì tạo mới; ghi chú lấy từ
+          # changelog/<tag>.md nếu có, không thì GitHub tự sinh.
+          NOTES="changelog/$TAG.md"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "AppPatcher-$TAG.apk" SHA256SUMS --clobber
+            if [ -f "$NOTES" ]; then gh release edit "$TAG" --title "AppPatcher $TAG" --notes-file "$NOTES"; fi
+          elif [ -f "$NOTES" ]; then
+            gh release create "$TAG" "AppPatcher-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" --title "AppPatcher $TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "AppPatcher-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" --title "AppPatcher $TAG" --generate-notes
+          fi
+          echo "Đã tạo/cập nhật Release $TAG"
