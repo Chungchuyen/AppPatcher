@@ -8,6 +8,6 @@
     android:paddingEnd="@dimen/zp_row_padding_horizontal"
     android:paddingBottom="8dp"
     android:textAllCaps="false"
-    android:textAppearance="?attr/textAppearanceLabelLarge"
+    android:textAppearance="@style/TextAppearance.AppCompat.Body2"
     android:textColor="@color/zp_text_secondary"
     android:textStyle="bold" />

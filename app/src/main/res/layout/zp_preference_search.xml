@@ -38,7 +38,7 @@
             android:inputType="text"
             android:maxLines="1"
             android:singleLine="true"
-            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:textAppearance="@style/TextAppearance.AppCompat.Subhead"
             android:textColor="@color/zp_on_surface"
             android:textColorHint="@color/zp_text_secondary" />
     </LinearLayout>

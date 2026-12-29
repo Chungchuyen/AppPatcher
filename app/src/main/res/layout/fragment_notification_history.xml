@@ -18,7 +18,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
             android:textColor="@color/zp_text_secondary" />
 
         <androidx.appcompat.widget.AppCompatButton
@@ -73,7 +73,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:padding="24dp"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
             android:textColor="@color/zp_text_secondary" />
     </FrameLayout>
 </LinearLayout>

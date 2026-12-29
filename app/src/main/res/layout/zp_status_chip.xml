@@ -7,4 +7,4 @@
     android:minHeight="@dimen/zp_chip_height"
     android:paddingStart="9dp"
     android:paddingEnd="9dp"
-    android:textAppearance="?attr/textAppearanceLabelSmall" />
+    android:textAppearance="@style/TextAppearance.AppCompat.Caption" />

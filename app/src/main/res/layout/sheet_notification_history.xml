@@ -12,7 +12,7 @@
         android:id="@+id/zp_sheet_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+        android:textAppearance="@style/TextAppearance.AppCompat.Headline"
         android:textColor="@color/zp_on_surface" />
 
     <view
@@ -26,7 +26,7 @@
             android:id="@+id/zp_sheet_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
             android:textColor="@color/zp_text_secondary" />
     </view>
 
