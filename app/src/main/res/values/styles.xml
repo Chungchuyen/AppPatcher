@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ZaloPatch" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- v1.4.2: parent Material 3 -> AppCompat (đã gỡ thư viện Material). Các attr
+         màu kiểu Material (colorSecondary/colorSurface/...) do app tự khai báo
+         trong ap_attrs.xml nên các item dưới đây giữ nguyên giá trị. -->
+    <style name="Theme.ZaloPatch" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="colorPrimary">@color/zp_primary</item>
         <item name="colorSecondary">@color/zp_secondary</item>
         <item name="colorSurface">@color/zp_surface</item>
@@ -13,12 +16,11 @@
         <item name="android:windowBackground">@color/zp_page_background</item>
         <!-- AndroidX Preference builds its list/dialog with AppCompat AlertDialog, which
              resolves alertDialogTheme. Without this the selector is stock Android. -->
-        <item name="alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.AppCompat.Dialog.Alert</item>
     </style>
 
     <style name="TextAppearance.ZaloPatch.Footer"
-        parent="TextAppearance.Material3.BodySmall" />
+        parent="TextAppearance.AppCompat.Small" />
 
     <!-- Màu nổi bật có sẵn của shell (UiPrefs accent): ZpUiTheme áp overlay này
          lúc tạo màn hình để dialog/nút/radio theo accent. Mặc định (trống =

@@ -4,10 +4,6 @@ package com.apppatcher.module.ui
 import android.app.Activity
 import android.view.WindowInsetsController
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +22,9 @@ val LocalUiStyle = staticCompositionLocalOf { UiStyle.default }
 val LocalAccent = staticCompositionLocalOf { Color(0xFF1A8CFF) }
 
 /** Theme Coogle gốc (CoogleTheme.kt của OnePlus Ace3V): thẻ/nút COUI nguyên
- *  bản, chỉ map accent + nền (AMOLED đen tuyền, thẻ nâng nhẹ). */
+ *  bản, chỉ map accent + nền (AMOLED đen tuyền, thẻ nâng nhẹ).
+ *  v1.4.2: bỏ hẳn nhánh Material 3 (màu động theo hình nền + theme M3)
+ *  — mọi style đều dùng COUITheme; mất màu động theo hình nền (chỉ M3 mới có). */
 @Composable
 fun AppPatcherCoogleTheme(
     style: UiStyle,
@@ -46,7 +44,7 @@ fun AppPatcherCoogleTheme(
         sharedAccent.takeIf { it.length == 6 }
             ?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
     }
-    LaunchedEffect(dark, amoled, style) {
+    LaunchedEffect(dark, amoled) {
         val activity = context as? Activity ?: return@LaunchedEffect
         val bg = when {
             amoled -> 0xFF000000.toInt()
@@ -62,37 +60,24 @@ fun AppPatcherCoogleTheme(
         LocalUiStyle provides style,
         LocalAccent provides (accent ?: Color(0xFF1A8CFF))
     ) {
-        if (style.isCouiLike) {
-            val controller = remember(sharedTheme, accent, style) {
-                ThemeController(
-                    colorSchemeMode = when (sharedTheme) {
-                        "light" -> ColorSchemeMode.Light
-                        "dark", "amoled" -> ColorSchemeMode.Dark
-                        else -> ColorSchemeMode.System
-                    },
-                    lightColors = if (accent != null) lightColorScheme(primary = accent)
-                        else lightColorScheme(),
-                    darkColors = darkColorScheme(
-                        primary = accent ?: Color(0xFF1A8CFF),
-                        background = if (amoled) Color.Black else Color(0xFF0F1012),
-                        card = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
-                        cardBackground = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
-                        secondaryContainer = if (amoled) Color(0x2EFFFFFF) else Color(0x26FFFFFF),
-                    ),
-                )
-            }
-            COUITheme(controller, content = content)
-        } else {
-            val base = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            MaterialExpressiveTheme(
-                colorScheme = base.copy(
-                    primary = accent ?: base.primary,
-                    background = if (amoled) Color.Black else base.background,
-                    surface = if (amoled) Color.Black else base.surface,
+        val controller = remember(sharedTheme, accent) {
+            ThemeController(
+                colorSchemeMode = when (sharedTheme) {
+                    "light" -> ColorSchemeMode.Light
+                    "dark", "amoled" -> ColorSchemeMode.Dark
+                    else -> ColorSchemeMode.System
+                },
+                lightColors = if (accent != null) lightColorScheme(primary = accent)
+                    else lightColorScheme(),
+                darkColors = darkColorScheme(
+                    primary = accent ?: Color(0xFF1A8CFF),
+                    background = if (amoled) Color.Black else Color(0xFF0F1012),
+                    card = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
+                    cardBackground = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
+                    secondaryContainer = if (amoled) Color(0x2EFFFFFF) else Color(0x26FFFFFF),
                 ),
-                motionScheme = MotionScheme.expressive(),
-                content = content
             )
         }
+        COUITheme(controller, content = content)
     }
 }

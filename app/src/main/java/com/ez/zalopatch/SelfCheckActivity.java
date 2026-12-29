@@ -9,7 +9,7 @@ import android.os.Bundle;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -213,7 +213,7 @@ public final class SelfCheckActivity {
         }
 
         private void showDetails(SelfCheckData.Row row) {
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(row.feature)
                     .setMessage(row.debugDetails(requireContext()))
                     .setPositiveButton(R.string.zp_close, null)

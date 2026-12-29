@@ -59,11 +59,10 @@ import com.ez.zalopatch.Tweaks;
 import com.ez.zalopatch.ZpFlowLayout;
 import com.ez.zalopatch.xposed.core.SelfCheckRegistry;
 import com.ez.zalopatch.xposed.core.XpLog;
-import com.google.android.material.appbar.AppBarLayout;
-import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.materialswitch.MaterialSwitch;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.AppCompatButton;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.appcompat.widget.Toolbar;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -123,11 +122,11 @@ final class InAppSettingsHost {
     private final Activity hostActivity;
     private Context themedContext;
     private Dialog dialog;
-    private MaterialToolbar toolbar;
+    private Toolbar toolbar;
     private FrameLayout contentContainer;
     private LinearLayout applyBar;
     private TextView applyMessage;
-    private MaterialButton applyButton;
+    private AppCompatButton applyButton;
     private int measuredApplyBarHeight;
     private final Deque<Page> backStack = new ArrayDeque<>();
     private String lastSearchQuery = "";
@@ -166,7 +165,7 @@ final class InAppSettingsHost {
                     + "Config source: " + HookConfig.snapshotSource()
                     + (TextUtils.isEmpty(HookConfig.snapshotId()) ? ""
                             : "\nSnapshot: " + HookConfig.snapshotId());
-            new MaterialAlertDialogBuilder(themed)
+            new AlertDialog.Builder(themed)
                     .setTitle(R.string.zp_app_name)
                     .setMessage(body)
                     .setNegativeButton(R.string.zp_close, null)
@@ -243,15 +242,16 @@ final class InAppSettingsHost {
         root.setBackgroundColor(color(R.color.zp_page_background));
         root.setLayoutParams(new ViewGroup.LayoutParams(MATCH, MATCH));
 
-        AppBarLayout appBar = new AppBarLayout(themedContext);
+        LinearLayout appBar = new LinearLayout(themedContext);
+        appBar.setOrientation(LinearLayout.VERTICAL);
         appBar.setBackgroundColor(color(R.color.zp_row_surface));
         appBar.setLayoutParams(lp(MATCH, WRAP));
 
-        toolbar = new MaterialToolbar(themedContext);
+        toolbar = new Toolbar(themedContext);
         toolbar.setBackgroundColor(color(R.color.zp_row_surface));
         toolbar.setTitleTextColor(color(R.color.zp_on_surface));
         toolbar.setNavigationIconTint(color(R.color.zp_on_surface));
-        toolbar.setLayoutParams(new AppBarLayout.LayoutParams(MATCH, actionBarHeight()));
+        toolbar.setLayoutParams(new LinearLayout.LayoutParams(MATCH, actionBarHeight()));
         toolbar.setNavigationOnClickListener(v -> navigateBackOrDismiss());
         appBar.addView(toolbar);
         appBar.addView(hairlineView());
@@ -282,8 +282,8 @@ final class InAppSettingsHost {
         applyMessage.setLayoutParams(lp(0, WRAP, 1f));
         applyContent.addView(applyMessage);
 
-        applyButton = new MaterialButton(
-                themedContext, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        applyButton = new AppCompatButton(
+                themedContext, null, androidx.appcompat.R.attr.borderlessButtonStyle);
         applyButton.setText(R.string.zp_embedded_close_zalo);
         applyButton.setTextColor(color(R.color.zp_primary));
         applyButton.setOnClickListener(v -> closeZaloToApply());
@@ -609,7 +609,7 @@ final class InAppSettingsHost {
         title.setLayoutParams(lp(0, WRAP, 1f));
         container.addView(title);
 
-        MaterialSwitch toggle = new MaterialSwitch(themedContext);
+        SwitchCompat toggle = new SwitchCompat(themedContext);
         toggle.setChecked(allOn);
         toggle.setOnCheckedChangeListener((buttonView, checked) -> {
             Map<String, Object> batch = new HashMap<>();
@@ -684,7 +684,7 @@ final class InAppSettingsHost {
                 summary = joinLines(str(R.string.zp_reaction_setting_blocked, str(blocker.titleRes())), summary);
             }
         }
-        final MaterialSwitch[] swRef = new MaterialSwitch[1];
+        final SwitchCompat[] swRef = new SwitchCompat[1];
         return buildSwitchRow(title, summary, checked, enabled, swRef, newValue -> {
             if (newValue && Tweaks.KEY_HIDE_PROMO_SERVICES.equals(key)) {
                 confirmExperimentalPromoServices(swRef[0]);
@@ -746,7 +746,7 @@ final class InAppSettingsHost {
         final int[] selected = {Math.max(0, matched)};
         final View[] rowRef = new View[1];
         View row = buildRow(0, str(titleRes), currentLabel, null, null, true,
-                enabled ? () -> new MaterialAlertDialogBuilder(themedContext)
+                enabled ? () -> new AlertDialog.Builder(themedContext)
                         .setTitle(titleRes)
                         .setSingleChoiceItems(entries, selected[0], (d, which) -> {
                             d.dismiss();
@@ -771,8 +771,8 @@ final class InAppSettingsHost {
         return row;
     }
 
-    private void confirmExperimentalPromoServices(MaterialSwitch sw) {
-        new MaterialAlertDialogBuilder(themedContext)
+    private void confirmExperimentalPromoServices(SwitchCompat sw) {
+        new AlertDialog.Builder(themedContext)
                 .setTitle(R.string.zp_tweak_hide_promo_services)
                 .setMessage(R.string.zp_tweak_hide_promo_services_summary)
                 .setNegativeButton(R.string.zp_cancel, null)
@@ -877,7 +877,7 @@ final class InAppSettingsHost {
 
     private void showAddRuleDialog(NotificationRuleStore.Type type) {
         EditText input = createRuleEditText("");
-        new MaterialAlertDialogBuilder(themedContext)
+        new AlertDialog.Builder(themedContext)
                 .setTitle(str(R.string.zp_rule_add_to, type.title(themedContext).toLowerCase(Locale.US)))
                 .setView(input)
                 .setNegativeButton(R.string.zp_cancel, null)
@@ -892,7 +892,7 @@ final class InAppSettingsHost {
 
     private void showEditRuleDialog(NotificationRuleStore.Type type, String oldValue) {
         EditText input = createRuleEditText(oldValue);
-        new MaterialAlertDialogBuilder(themedContext)
+        new AlertDialog.Builder(themedContext)
                 .setTitle(R.string.zp_rule_edit_item)
                 .setView(input)
                 .setNeutralButton(R.string.zp_cancel, null)
@@ -1151,7 +1151,7 @@ final class InAppSettingsHost {
         input.setMaxLines(10);
         input.setPadding(dp(20), dp(12), dp(20), dp(12));
 
-        androidx.appcompat.app.AlertDialog importDialog = new MaterialAlertDialogBuilder(themedContext)
+        androidx.appcompat.app.AlertDialog importDialog = new AlertDialog.Builder(themedContext)
                 .setTitle(R.string.zp_backup_import_dialog_title)
                 .setMessage(R.string.zp_backup_import_dialog_message)
                 .setView(input)
@@ -1185,7 +1185,7 @@ final class InAppSettingsHost {
         String[] labels = themedContext.getResources().getStringArray(R.array.zp_language_entries);
         String[] values = themedContext.getResources().getStringArray(R.array.zp_language_values);
         int checked = 0;
-        new MaterialAlertDialogBuilder(themedContext)
+        new AlertDialog.Builder(themedContext)
                 .setTitle(R.string.zp_language_title)
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     d.dismiss();
@@ -1201,7 +1201,7 @@ final class InAppSettingsHost {
     }
 
     private void confirmResetEmbedded() {
-        new MaterialAlertDialogBuilder(themedContext)
+        new AlertDialog.Builder(themedContext)
                 .setTitle(R.string.zp_embedded_reset_title)
                 .setMessage(R.string.zp_embedded_reset_confirm)
                 .setNegativeButton(R.string.zp_cancel, null)
@@ -1369,10 +1369,10 @@ final class InAppSettingsHost {
     }
 
     private View buildSwitchRow(String title, String summary, boolean checked, boolean enabled,
-            MaterialSwitch[] outSwitch, SwitchCallback callback) {
+            SwitchCompat[] outSwitch, SwitchCallback callback) {
         LinearLayout row = createRowBase(12, enabled);
         row.addView(buildTextColumn(title, summary, null, 12));
-        MaterialSwitch sw = new MaterialSwitch(themedContext);
+        SwitchCompat sw = new SwitchCompat(themedContext);
         sw.setChecked(checked);
         sw.setEnabled(enabled);
         if (outSwitch != null) outSwitch[0] = sw;
@@ -1389,7 +1389,7 @@ final class InAppSettingsHost {
         return row;
     }
 
-    private static void setSwitchCheckedQuietly(MaterialSwitch sw, boolean checked) {
+    private static void setSwitchCheckedQuietly(SwitchCompat sw, boolean checked) {
         if (sw == null) return;
         sw.setTag(Boolean.TRUE);
         sw.setChecked(checked);
@@ -1411,7 +1411,7 @@ final class InAppSettingsHost {
         tv.setPadding(dp(20), dp(12), dp(20), dp(12));
         ScrollView scroll = new ScrollView(themedContext);
         scroll.addView(tv);
-        new MaterialAlertDialogBuilder(themedContext)
+        new AlertDialog.Builder(themedContext)
                 .setTitle(title).setView(scroll).setPositiveButton(R.string.zp_close, null).show();
     }
 

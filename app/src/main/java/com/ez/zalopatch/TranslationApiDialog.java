@@ -11,6 +11,9 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -18,13 +21,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.AppCompatAutoCompleteTextView;
+import androidx.appcompat.widget.AppCompatButton;
+import androidx.appcompat.widget.AppCompatEditText;
 import androidx.core.content.ContextCompat;
-
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.textfield.MaterialAutoCompleteTextView;
-import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 
 import java.net.URI;
 import java.util.Locale;
@@ -96,25 +96,28 @@ public final class TranslationApiDialog {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         TranslationApiConfig current = TranslationApiStore.load(storageContext);
         String[] providers = c.getResources().getStringArray(R.array.zp_translate_api_providers);
-        TextInputLayout providerBox = new TextInputLayout(c, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle);
-        MaterialAutoCompleteTextView provider = new MaterialAutoCompleteTextView(providerBox.getContext());
-        provider.setInputType(InputType.TYPE_NULL); providerBox.addView(provider); providerBox.setHint(R.string.zp_translate_api_provider);
-        provider.setSimpleItems(providers); provider.setText(providers[inferProvider(current.endpoint)], false);
-        TextInputLayout endpointBox = box(c, R.string.zp_translate_api_endpoint_hint, current.endpoint, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        TextInputLayout keyBox = box(c, R.string.zp_translate_api_key_hint, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        TextInputLayout modelBox = box(c, R.string.zp_translate_api_model_hint, current.model, InputType.TYPE_CLASS_TEXT);
-        TextInputLayout promptBox = box(c, R.string.zp_translate_api_prompt_hint, current.customPrompt, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        FieldBox providerBox = new FieldBox(c, new AppCompatAutoCompleteTextView(c));
+        AppCompatAutoCompleteTextView provider = (AppCompatAutoCompleteTextView) providerBox.getEditText();
+        provider.setInputType(InputType.TYPE_NULL);
+        providerBox.setHint(R.string.zp_translate_api_provider);
+        provider.setAdapter(new ArrayAdapter<>(c, android.R.layout.simple_dropdown_item_1line, providers));
+        provider.setText(providers[inferProvider(current.endpoint)], false);
+        provider.setOnClickListener(v -> provider.showDropDown());
+        provider.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) provider.showDropDown(); });
+        FieldBox endpointBox = box(c, R.string.zp_translate_api_endpoint_hint, current.endpoint, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        FieldBox keyBox = box(c, R.string.zp_translate_api_key_hint, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        FieldBox modelBox = box(c, R.string.zp_translate_api_model_hint, current.model, InputType.TYPE_CLASS_TEXT);
+        FieldBox promptBox = box(c, R.string.zp_translate_api_prompt_hint, current.customPrompt, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         promptBox.setHelperText(c.getString(R.string.zp_translate_api_prompt_helper));
         promptBox.setCounterEnabled(true); promptBox.setCounterMaxLength(PROMPT_MAX_CHARS);
         promptBox.getEditText().setFilters(new InputFilter[]{new InputFilter.LengthFilter(PROMPT_MAX_CHARS)}); promptBox.getEditText().setMaxLines(4);
         boolean[] clearKey = {false};
         if (!current.apiKey.isEmpty()) {
             keyBox.setHint(c.getString(R.string.zp_translate_api_key_saved_hint, current.maskedApiKey()));
-            keyBox.setEndIconMode(TextInputLayout.END_ICON_CUSTOM); keyBox.setEndIconContentDescription(R.string.zp_clear);
-            keyBox.setEndIconDrawable(com.google.android.material.R.drawable.mtrl_ic_cancel);
-            keyBox.setEndIconOnClickListener(v -> { clearKey[0] = true; keyBox.setHint(R.string.zp_translate_api_key_hint); keyBox.setEndIconVisible(false); });
+            keyBox.setClearAction(R.string.zp_clear, android.R.drawable.ic_menu_close_clear_cancel,
+                    v -> { clearKey[0] = true; keyBox.setHint(R.string.zp_translate_api_key_hint); keyBox.setClearActionVisible(false); });
         }
-        MaterialButton modelsBtn = new MaterialButton(c, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        AppCompatButton modelsBtn = new AppCompatButton(c, null, androidx.appcompat.R.attr.borderlessButtonStyle);
         modelsBtn.setText(R.string.zp_translate_api_models);
         LinearLayout modelRow = new LinearLayout(c), statusRow = new LinearLayout(c);
         modelRow.setGravity(Gravity.CENTER_VERTICAL); statusRow.setGravity(Gravity.CENTER_VERTICAL); statusRow.setVisibility(View.GONE);
@@ -130,10 +133,10 @@ public final class TranslationApiDialog {
         }
         ScrollView scroll = new ScrollView(c);
         scroll.addView(form);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(c).setTitle(R.string.zp_translate_api_title).setView(scroll)
+        AlertDialog dialog = new AlertDialog.Builder(c).setTitle(R.string.zp_translate_api_title).setView(scroll)
                 .setPositiveButton(R.string.zp_save, null).setNeutralButton(R.string.zp_translate_api_test, null).setNegativeButton(R.string.zp_cancel, null).create();
         // Test and Models results stay visible until any field changes.
-        for (TextInputLayout b : new TextInputLayout[]{endpointBox, keyBox, modelBox, promptBox}) {
+        for (FieldBox b : new FieldBox[]{endpointBox, keyBox, modelBox, promptBox}) {
             b.getEditText().addTextChangedListener(afterChange(() -> { statusRow.setVisibility(View.GONE); endpointBox.setError(null); }));
         }
         provider.setOnItemClickListener((parent, view, which, id) -> {
@@ -158,7 +161,7 @@ public final class TranslationApiDialog {
         modelsBtn.setOnClickListener(v -> run.accept(v, cfg -> {
             TranslationEngine.ModelListOutcome res = TranslationEngine.listModels(cfg);
             CharSequence[] items = res.models.toArray(new CharSequence[0]);
-            activity.runOnUiThread(() -> Optional.of(items).filter(i -> res.ok() && dialog.isShowing()).ifPresent(i -> new MaterialAlertDialogBuilder(c)
+            activity.runOnUiThread(() -> Optional.of(items).filter(i -> res.ok() && dialog.isShowing()).ifPresent(i -> new AlertDialog.Builder(c)
                     .setTitle(R.string.zp_translate_api_model_hint).setItems(i, (d2, which) -> modelBox.getEditText().setText(i[which])).show()));
             return new TranslationEngine.Outcome("", "", TranslationEngine.Route.AI, res.error, res.failureKind, 0L, TranslationEngine.FailureKind.NONE, "");
         }));
@@ -184,16 +187,123 @@ public final class TranslationApiDialog {
                 : c.getString(failureLabel(out.failureKind)) + (out.error.isEmpty() ? "" : "\n" + out.error));
     }
 
-    private static String text(TextInputLayout box) { return String.valueOf(box.getEditText().getText()); }
+    private static String text(FieldBox box) { return String.valueOf(box.getEditText().getText()); }
 
-    private static TextInputLayout box(Context c, int hintRes, String value, int inputType) {
-        TextInputLayout box = new TextInputLayout(c, null, com.google.android.material.R.attr.textInputOutlinedStyle);
-        TextInputEditText edit = new TextInputEditText(box.getContext());
+    private static FieldBox box(Context c, int hintRes, String value, int inputType) {
+        AppCompatEditText edit = new AppCompatEditText(c);
         edit.setInputType(inputType);
         edit.setText(value);
-        box.addView(edit);
+        FieldBox box = new FieldBox(c, edit);
         box.setHint(hintRes);
         return box;
+    }
+
+    /**
+     * AppCompat replacement for the Material text field: a small label above the
+     * edit text, an error line under it, and an optional helper/counter row plus
+     * a clear action at the end of the field. Only the surface this dialog uses
+     * is implemented; validation, save and test logic are untouched.
+     */
+    private static final class FieldBox extends LinearLayout {
+        private final EditText edit;
+        private final TextView label;
+        private final TextView error;
+        private final TextView helper;
+        private final TextView counter;
+        private final ImageButton clearAction;
+        private int counterMaxLength;
+        private boolean counterEnabled;
+
+        FieldBox(Context context, EditText edit) {
+            super(context);
+            setOrientation(VERTICAL);
+            this.edit = edit;
+            label = new TextView(context);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            label.setTextColor(ContextCompat.getColor(context, R.color.zp_text_secondary));
+            addView(label, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(edit, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+            clearAction = new ImageButton(context);
+            clearAction.setVisibility(GONE);
+            clearAction.setBackground(null);
+            row.addView(clearAction, new LinearLayout.LayoutParams(dp(context, 32), dp(context, 32)));
+            addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            error = new TextView(context);
+            error.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            error.setTextColor(ContextCompat.getColor(context, R.color.zp_status_error));
+            error.setVisibility(GONE);
+            addView(error, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            LinearLayout bottom = new LinearLayout(context);
+            bottom.setOrientation(HORIZONTAL);
+            helper = new TextView(context);
+            helper.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            helper.setTextColor(ContextCompat.getColor(context, R.color.zp_text_secondary));
+            helper.setVisibility(GONE);
+            bottom.addView(helper, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+            counter = new TextView(context);
+            counter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            counter.setTextColor(ContextCompat.getColor(context, R.color.zp_text_secondary));
+            counter.setVisibility(GONE);
+            bottom.addView(counter);
+            addView(bottom, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            edit.addTextChangedListener(afterChange(this::updateCounter));
+        }
+
+        EditText getEditText() {
+            return edit;
+        }
+
+        void setHint(CharSequence hint) {
+            label.setText(hint);
+        }
+
+        void setHint(int hintRes) {
+            label.setText(hintRes);
+        }
+
+        void setError(CharSequence message) {
+            error.setText(message == null ? "" : message);
+            error.setVisibility(message == null || message.length() == 0 ? GONE : VISIBLE);
+        }
+
+        void setHelperText(CharSequence message) {
+            helper.setText(message == null ? "" : message);
+            helper.setVisibility(message == null || message.length() == 0 ? GONE : VISIBLE);
+        }
+
+        void setCounterEnabled(boolean enabled) {
+            counterEnabled = enabled;
+            updateCounter();
+        }
+
+        void setCounterMaxLength(int maxLength) {
+            counterMaxLength = maxLength;
+            updateCounter();
+        }
+
+        void setClearAction(int contentDescriptionRes, int iconRes, OnClickListener listener) {
+            clearAction.setImageResource(iconRes);
+            clearAction.setContentDescription(getContext().getString(contentDescriptionRes));
+            clearAction.setOnClickListener(listener);
+            clearAction.setVisibility(VISIBLE);
+        }
+
+        void setClearActionVisible(boolean visible) {
+            clearAction.setVisibility(visible ? VISIBLE : GONE);
+        }
+
+        private void updateCounter() {
+            if (!counterEnabled || counterMaxLength <= 0) {
+                counter.setVisibility(GONE);
+                return;
+            }
+            counter.setVisibility(VISIBLE);
+            counter.setText(edit.getText() == null ? "0/" + counterMaxLength
+                    : edit.getText().length() + "/" + counterMaxLength);
+        }
     }
 
     public static TextWatcher afterChange(Runnable action) {

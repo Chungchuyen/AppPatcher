@@ -12,7 +12,7 @@ import android.widget.Toast;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -144,7 +144,7 @@ public final class CompatibilityCatalogActivity {
             text.setText(value.toString());
             ScrollView scroll = new ScrollView(requireContext());
             scroll.addView(text);
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(getString(R.string.zp_compatibility_catalog_version,
                             profile.versionCode))
                     .setView(scroll)

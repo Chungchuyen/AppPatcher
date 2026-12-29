@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v1.4.2: các attr màu kiểu Material 3 mà AppCompat không có. Trước đây
+         chúng do thư viện Material Views định nghĩa; nay đã gỡ
+         thư viện đó nên app tự khai báo để theme (styles.xml, ap_themes.xml)
+         và code (R.attr.*, vd ReactionEmojiDialog đọc colorPrimaryContainer)
+         vẫn dùng được với đúng tên cũ. colorPrimary / colorControlActivated /
+         alertDialogTheme là của AppCompat nên không khai báo lại ở đây. -->
+    <attr name="colorOnPrimary" format="color" />
+    <attr name="colorPrimaryContainer" format="color" />
+    <attr name="colorOnPrimaryContainer" format="color" />
+    <attr name="colorSecondary" format="color" />
+    <attr name="colorSurface" format="color" />
+    <attr name="colorOnSurface" format="color" />
+    <attr name="colorSurfaceVariant" format="color" />
+    <attr name="colorOnSurfaceVariant" format="color" />
+</resources>

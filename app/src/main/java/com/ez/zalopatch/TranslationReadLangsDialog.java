@@ -3,7 +3,7 @@ package com.ez.zalopatch;
 import com.apppatcher.module.R;
 
 import android.content.Context;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -20,7 +20,7 @@ public final class TranslationReadLangsDialog {
         }
         boolean[] checked = new boolean[bases.size()];
         for (int i = 0; i < bases.size(); i++) checked[i] = selected.contains(bases.get(i));
-        new MaterialAlertDialogBuilder(ctx).setTitle(title)
+        new AlertDialog.Builder(ctx).setTitle(title)
                 .setMultiChoiceItems(labels.toArray(new String[0]), checked, (d, which, isChecked) -> {
                     if (isChecked) selected.add(bases.get(which)); else selected.remove(bases.get(which));
                 })

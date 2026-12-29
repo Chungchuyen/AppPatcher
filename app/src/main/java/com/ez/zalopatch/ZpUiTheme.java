@@ -18,8 +18,8 @@ import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.button.MaterialButton;
+import androidx.appcompat.widget.AppCompatButton;
+import androidx.appcompat.widget.Toolbar;
 
 /**
  * Đồng bộ thị giác màn hình Zalo (View-based) theo Coogle/COUI của shell
@@ -121,7 +121,7 @@ final class ZpUiTheme {
                 .getChildAt(0);
         if (contentRoot != null) contentRoot.setBackgroundColor(pageBackground);
 
-        MaterialToolbar toolbar = activity.findViewById(R.id.zp_toolbar);
+        Toolbar toolbar = activity.findViewById(R.id.zp_toolbar);
         if (toolbar != null) {
             toolbar.setBackgroundColor(chromeSurface);
             if (toolbar.getParent() instanceof View) {
@@ -134,7 +134,7 @@ final class ZpUiTheme {
         }
         View applyBar = activity.findViewById(R.id.zp_apply_bar);
         if (applyBar != null) applyBar.setBackgroundColor(chromeSurface);
-        MaterialButton applyButton = activity.findViewById(R.id.zp_apply_button);
+        AppCompatButton applyButton = activity.findViewById(R.id.zp_apply_button);
         if (applyButton != null) applyButton.setTextColor(accent);
     }
 

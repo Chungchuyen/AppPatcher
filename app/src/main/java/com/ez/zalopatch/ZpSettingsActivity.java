@@ -24,8 +24,8 @@ import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
-import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.Toolbar;
 
 import java.util.List;
 
@@ -89,7 +89,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return windowInsets;
         });
-        setSupportActionBar((MaterialToolbar) findViewById(R.id.zp_toolbar));
+        setSupportActionBar((Toolbar) findViewById(R.id.zp_toolbar));
         uiTheme.applyChrome(this);
         applyBar = findViewById(R.id.zp_apply_bar);
         applyMessage = findViewById(R.id.zp_apply_message);
@@ -267,7 +267,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         CharSequence[] labels = new CharSequence[instances.size() + 1];
         for (int index = 0; index < instances.size(); index++) labels[index] = instanceLabel(instances.get(index));
         labels[instances.size()] = getString(R.string.zp_restart_all_instances);
-        targetDialog = new MaterialAlertDialogBuilder(this)
+        targetDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.zp_restart_target_title)
                 .setItems(labels, (dialog, which) -> restart.select(which == instances.size()
                         ? ZaloRestart.Target.all(ZaloInstance.userIds(instances))

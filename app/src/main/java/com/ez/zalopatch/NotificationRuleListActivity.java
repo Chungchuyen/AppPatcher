@@ -10,7 +10,7 @@ import android.widget.Toast;
 
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -79,7 +79,7 @@ public final class NotificationRuleListActivity {
 
         private void showAddDialog() {
             EditText input = input("");
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(getString(R.string.zp_rule_add_to,
                             type.title(requireContext()).toLowerCase(java.util.Locale.US)))
                     .setView(inset(input))
@@ -96,7 +96,7 @@ public final class NotificationRuleListActivity {
 
         private void showEditDialog(String oldValue) {
             EditText input = input(oldValue);
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(R.string.zp_rule_edit_item)
                     .setView(inset(input))
                     .setNeutralButton(R.string.zp_cancel, null)

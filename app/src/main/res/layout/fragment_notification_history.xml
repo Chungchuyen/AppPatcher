@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -22,15 +21,14 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="@color/zp_text_secondary" />
 
-        <com.google.android.material.chip.Chip
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/zp_history_filter"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.AppCompat.Button.Borderless"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:checkable="false"
-            android:text="@string/zp_history_all"
-            app:chipIcon="@drawable/ic_zp_filter"
-            app:chipIconVisible="true" />
+            android:drawableStart="@drawable/ic_zp_filter"
+            android:drawablePadding="8dp"
+            android:text="@string/zp_history_all" />
     </LinearLayout>
 
     <LinearLayout
@@ -39,16 +37,16 @@
         android:gravity="end"
         android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/zp_history_export"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Widget.AppCompat.Button.Borderless"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/zp_export_json" />
 
-        <com.google.android.material.button.MaterialButton
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/zp_history_clear"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Widget.AppCompat.Button.Borderless"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/zp_clear_history"

@@ -22,7 +22,7 @@ import androidx.preference.PreferenceScreen;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 import org.json.JSONObject;
 
@@ -383,7 +383,7 @@ public final class DiagnosticReportActivity {
                 labels[index] = getString(CATEGORY_LABELS[index]);
                 if (CATEGORY_VALUES[index].equals(category)) checked = index;
             }
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(R.string.zp_diagnostic_category)
                     .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                         if (!CATEGORY_VALUES[which].equals(category)) {
@@ -527,7 +527,7 @@ public final class DiagnosticReportActivity {
             text.setText(DiagnosticReportFactory.prettyJson(json));
             ScrollView scroll = new ScrollView(requireContext());
             scroll.addView(text);
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(R.string.zp_diagnostic_included_json)
                     .setView(scroll)
                     .setPositiveButton(android.R.string.ok, (dialog, which) -> {

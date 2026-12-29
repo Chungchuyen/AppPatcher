@@ -24,25 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card as M3Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text as M3Text
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Slider as CouiSlider
+import io.github.suqi8.coui.kmp.basic.SliderDefaults as CouiSliderDefaults
+import io.github.suqi8.coui.kmp.basic.Text as CouiText
+import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
+import io.github.suqi8.coui.kmp.window.WindowDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -203,19 +193,13 @@ private fun ShellRoot(initialModule: String?) {
 }
 
 @Composable
-private fun bgColor(): Color =
-    if (LocalUiStyle.current.isCouiLike) COUITheme.colorScheme.background
-    else MaterialTheme.colorScheme.background
+private fun bgColor(): Color = COUITheme.colorScheme.background
 
 @Composable
-private fun titleColor(): Color =
-    if (LocalUiStyle.current.isCouiLike) COUITheme.colorScheme.labelPrimary
-    else MaterialTheme.colorScheme.onBackground
+private fun titleColor(): Color = COUITheme.colorScheme.labelPrimary
 
 @Composable
-private fun subColor(): Color =
-    if (LocalUiStyle.current.isCouiLike) COUITheme.colorScheme.labelSecondary
-    else MaterialTheme.colorScheme.onSurfaceVariant
+private fun subColor(): Color = COUITheme.colorScheme.labelSecondary
 
 @Composable
 private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (String, String) -> Unit) {
@@ -311,29 +295,11 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
         CouiTabItem("Trang chính", COUIIcons.Home),
         CouiTabItem("Cài đặt", COUIIcons.Settings),
     )
-    Scaffold(
-        containerColor = bgColor(),
-        bottomBar = {
-            if (detail == null) {
-                if (LocalUiStyle.current.isCouiLike) {
-                    CouiFloatingTabBar(tabs, tab, { tab = it },
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
-                } else {
-                    NavigationBar {
-                        tabs.forEachIndexed { i, t ->
-                            NavigationBarItem(
-                                selected = tab == i, onClick = { tab = i },
-                                icon = { CouiIcon(t.icon, null, Modifier.size(24.dp),
-                                    tint = if (tab == i) LocalAccent.current else subColor()) },
-                                label = { M3Text(t.label) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).statusBarsPadding()
+    // Khung COUI: nội dung chiếm hết, thanh tab nổi gắn cuối cột (trước
+    // đây Scaffold Material 3 giữ chỗ cho bottomBar, nay Column giữ chỗ
+    // tương đương, không còn Scaffold).
+    Column(Modifier.fillMaxSize().background(bgColor()).statusBarsPadding()) {
+        Box(Modifier.weight(1f)
             // Vuốt ngắn chuyển tab như OnePlus Ace3V (SwipeTabs gốc); chỉ
             // khi không ở màn hình chi tiết module.
             .then(if (detail == null) Modifier.swipeTabs(
@@ -349,6 +315,10 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
                     } else detail = m.id
                 }
             }
+        }
+        if (detail == null) {
+            CouiFloatingTabBar(tabs, tab, { tab = it },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }
@@ -489,7 +459,7 @@ private fun writeTikTokMaster(ctx: Context, value: Boolean): Boolean {
 
 @Composable
 private fun ScreenTitle(text: String, accentName: Boolean = false) {
-    M3Text(
+    CouiText(
         text, fontSize = 30.sp, fontWeight = FontWeight.Bold,
         color = if (accentName) LocalAccent.current else titleColor(),
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -500,19 +470,10 @@ private fun ScreenTitle(text: String, accentName: Boolean = false) {
 private fun GroupCard(title: String?, content: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         if (title != null) {
-            if (LocalUiStyle.current.isCouiLike) {
-                PreferenceCategory(title = title,
-                    marginStartType = PreferenceCategoryMarginStartType.Small)
-            } else {
-                M3Text(title, color = subColor(), fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-            }
+            PreferenceCategory(title = title,
+                marginStartType = PreferenceCategoryMarginStartType.Small)
         }
-        if (LocalUiStyle.current.isCouiLike) {
-            CouiCard(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) { content() }
-        } else {
-            M3Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) { content() }
-        }
+        CouiCard(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) { content() }
     }
 }
 
@@ -523,39 +484,23 @@ private fun GroupCard(title: String?, content: @Composable () -> Unit) {
 private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
                       onMasterChange: (Boolean) -> Unit, onClick: () -> Unit) {
     val accent = LocalAccent.current
-    if (LocalUiStyle.current.isCouiLike) {
-        BasicComponent(
-            startAction = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
-            endActions = {
-                Column(horizontalAlignment = Alignment.End) {
-                    CouiSwitch(checked = masterOn ?: masterDefaultOn(m.id), onCheckedChange = onMasterChange,
-                        enabled = masterOn != null)
-                    TagView(text = status, colors = TagViewDefaults.tagViewColors(
-                        containerColor = COUITheme.colorScheme.fillSolid,
-                        contentColor = COUITheme.colorScheme.labelPrimary))
-                }
-            },
-            onClick = onClick,
-        ) {
-            Column {
-                M3Text(m.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = accent)
-                M3Text(m.desc, fontSize = 13.sp, color = subColor())
+    BasicComponent(
+        startAction = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
+        endActions = {
+            Column(horizontalAlignment = Alignment.End) {
+                CouiSwitch(checked = masterOn ?: masterDefaultOn(m.id), onCheckedChange = onMasterChange,
+                    enabled = masterOn != null)
+                TagView(text = status, colors = TagViewDefaults.tagViewColors(
+                    containerColor = COUITheme.colorScheme.fillSolid,
+                    contentColor = COUITheme.colorScheme.labelPrimary))
             }
+        },
+        onClick = onClick,
+    ) {
+        Column {
+            CouiText(m.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            CouiText(m.desc, fontSize = 13.sp, color = subColor())
         }
-    } else {
-        ListItem(
-            headlineContent = { M3Text(m.name, fontWeight = FontWeight.SemiBold, color = accent) },
-            supportingContent = { M3Text(m.desc) },
-            leadingContent = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
-            trailingContent = {
-                Column(horizontalAlignment = Alignment.End) {
-                    CouiSwitch(checked = masterOn ?: masterDefaultOn(m.id), onCheckedChange = onMasterChange,
-                        enabled = masterOn != null)
-                    M3Text(status, fontSize = 12.sp, color = subColor())
-                }
-            },
-            modifier = Modifier.clickable { onClick() },
-        )
     }
 }
 
@@ -580,18 +525,12 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
                 val title = if (state.service != null) "Đã kết nối LSPosed" else "Chưa kết nối LSPosed"
                 val summary = (state.framework ?: "Bật AppPatcher trong LSPosed rồi mở lại") +
                     " · Phạm vi $ticked/7"
-                if (LocalUiStyle.current.isCouiLike) {
-                    BasicComponent(title = title, summary = summary,
-                        startAction = { CouiIcon(COUIIcons.Home, null, Modifier.size(24.dp), tint = accent) },
-                        endActions = { TagView(text = "API 102", colors = TagViewDefaults.tagViewColors(
-                            containerColor = COUITheme.colorScheme.fillSolid,
-                            contentColor = COUITheme.colorScheme.labelPrimary)) },
-                        cardListPosition = CardListPosition.Full)
-                } else {
-                    ListItem(headlineContent = { M3Text(title) },
-                        supportingContent = { M3Text(summary) },
-                        leadingContent = { CouiIcon(COUIIcons.Home, null, Modifier.size(24.dp), tint = accent) })
-                }
+                BasicComponent(title = title, summary = summary,
+                    startAction = { CouiIcon(COUIIcons.Home, null, Modifier.size(24.dp), tint = accent) },
+                    endActions = { TagView(text = "API 102", colors = TagViewDefaults.tagViewColors(
+                        containerColor = COUITheme.colorScheme.fillSolid,
+                        contentColor = COUITheme.colorScheme.labelPrimary)) },
+                    cardListPosition = CardListPosition.Full)
             }
             val missing = MODULES.flatMap { it.packages }
                 .filter { installed(ctx, it) && it !in state.scope }
@@ -625,18 +564,9 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
         }
         item {
             GroupCard("Ứng dụng được vá") {
-                if (LocalUiStyle.current.isCouiLike) {
-                    CardListGroup {
-                        MODULES.forEach { m ->
-                            item(key = m.id) {
-                                ModuleRow(m, moduleStatus(ctx, state, m, masterStates[m.id]),
-                                    masterStates[m.id], { v -> onMasterChange(m, v) }) { onOpen(m) }
-                            }
-                        }
-                    }
-                } else {
-                    Column {
-                        MODULES.forEach { m ->
+                CardListGroup {
+                    MODULES.forEach { m ->
+                        item(key = m.id) {
                             ModuleRow(m, moduleStatus(ctx, state, m, masterStates[m.id]),
                                 masterStates[m.id], { v -> onMasterChange(m, v) }) { onOpen(m) }
                         }
@@ -649,46 +579,21 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
 
 @Composable
 private fun ArrowRow(title: String, summary: String?, onClick: () -> Unit) {
-    if (LocalUiStyle.current.isCouiLike) {
-        ArrowPreference(title = title, summary = summary, onClick = onClick)
-    } else {
-        ListItem(headlineContent = { M3Text(title) },
-            supportingContent = { if (summary != null) M3Text(summary) },
-            modifier = Modifier.clickable { onClick() })
-    }
+    ArrowPreference(title = title, summary = summary, onClick = onClick)
 }
 
 @Composable
 private fun SwitchRow(title: String, summary: String?, checked: Boolean,
                       enabled: Boolean, onChange: (Boolean) -> Unit) {
-    if (LocalUiStyle.current.isCouiLike) {
-        SwitchPreference(checked = checked, onCheckedChange = onChange,
-            title = title, summary = summary, enabled = enabled)
-    } else {
-        ListItem(headlineContent = { M3Text(title) },
-            supportingContent = { if (summary != null) M3Text(summary) },
-            trailingContent = { CouiSwitch(checked, onChange, enabled = enabled) },
-            modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) })
-    }
+    SwitchPreference(checked = checked, onCheckedChange = onChange,
+        title = title, summary = summary, enabled = enabled)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SegmentRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        if (LocalUiStyle.current.isCouiLike) {
-            SegmentButton(items = options, selectedIndex = selected,
-                onSelectedIndexChange = onSelect, modifier = Modifier.fillMaxWidth())
-        } else {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { i, label ->
-                    SegmentedButton(selected = i == selected, onClick = { onSelect(i) },
-                        shape = SegmentedButtonDefaults.itemShape(i, options.size)) {
-                        M3Text(label)
-                    }
-                }
-            }
-        }
+        SegmentButton(items = options, selectedIndex = selected,
+            onSelectedIndexChange = onSelect, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -759,17 +664,16 @@ private fun HsvBar(label: String, valueLabel: String, gradient: List<Color>,
                    onChange: (Float) -> Unit) {
     Column(Modifier.padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            M3Text(label, fontSize = 13.sp, color = titleColor())
-            M3Text(valueLabel, fontSize = 13.sp, color = subColor())
+            CouiText(label, fontSize = 13.sp, color = titleColor())
+            CouiText(valueLabel, fontSize = 13.sp, color = subColor())
         }
         Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))
             .background(Brush.horizontalGradient(gradient))
             .border(1.dp, subColor(), RoundedCornerShape(7.dp)))
-        Slider(value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
+        CouiSlider(value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onChange, valueRange = valueRange,
-            colors = SliderDefaults.colors(thumbColor = LocalAccent.current,
-                activeTrackColor = LocalAccent.current))
+            colors = CouiSliderDefaults.sliderColors(foregroundColor = LocalAccent.current))
     }
 }
 
@@ -782,38 +686,46 @@ private fun AccentPickerDialog(startHex: String, onDismiss: () -> Unit,
     var sat by remember(startHex) { mutableFloatStateOf(hexToHsv(startHex).second) }
     var value by remember(startHex) { mutableFloatStateOf(hexToHsv(startHex).third) }
     val hex = hsvToHex(hue, sat, value)
-    AlertDialog(
+    // WindowDialog COUI (cấp cửa sổ, không cần Scaffold): nút Đặt/Huỷ
+    // nằm trong content như DialogButtonBar của COUI.
+    WindowDialog(
+        show = true,
+        title = "Chọn màu",
         onDismissRequest = onDismiss,
-        title = { M3Text("Chọn màu") },
-        text = {
-            Column {
-                HsvBar("Màu sắc", "${hue.roundToInt()}°",
-                    listOf(Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
-                        Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF),
-                        Color(0xFFFF0000)), hue, 0f..360f) { hue = it }
-                HsvBar("Độ bão hòa", "${(sat * 100f).roundToInt()}%",
-                    listOf(accentColorOrNull(hsvToHex(hue, 0f, value)) ?: Color.White,
-                        accentColorOrNull(hsvToHex(hue, 1f, value)) ?: Color.Black),
-                    sat * 100f, 0f..100f) { sat = it / 100f }
-                HsvBar("Giá trị", "${(value * 100f).roundToInt()}%",
-                    listOf(Color.Black,
-                        accentColorOrNull(hsvToHex(hue, sat, 1f)) ?: Color.White),
-                    value * 100f, 0f..100f) { value = it / 100f }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    M3Text("Màu đã chọn", color = titleColor())
-                    Spacer(Modifier.size(12.dp))
-                    Box(Modifier.size(36.dp).clip(CircleShape)
-                        .background(accentColorOrNull(hex) ?: Color.Transparent)
-                        .border(1.dp, subColor(), CircleShape))
-                    Spacer(Modifier.size(10.dp))
-                    M3Text("#$hex", color = subColor())
-                }
+    ) {
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            HsvBar("Màu sắc", "${hue.roundToInt()}°",
+                listOf(Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
+                    Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF),
+                    Color(0xFFFF0000)), hue, 0f..360f) { hue = it }
+            HsvBar("Độ bão hòa", "${(sat * 100f).roundToInt()}%",
+                listOf(accentColorOrNull(hsvToHex(hue, 0f, value)) ?: Color.White,
+                    accentColorOrNull(hsvToHex(hue, 1f, value)) ?: Color.Black),
+                sat * 100f, 0f..100f) { sat = it / 100f }
+            HsvBar("Giá trị", "${(value * 100f).roundToInt()}%",
+                listOf(Color.Black,
+                    accentColorOrNull(hsvToHex(hue, sat, 1f)) ?: Color.White),
+                value * 100f, 0f..100f) { value = it / 100f }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CouiText("Màu đã chọn", color = titleColor())
+                Spacer(Modifier.size(12.dp))
+                Box(Modifier.size(36.dp).clip(CircleShape)
+                    .background(accentColorOrNull(hex) ?: Color.Transparent)
+                    .border(1.dp, subColor(), CircleShape))
+                Spacer(Modifier.size(10.dp))
+                CouiText("#$hex", color = subColor())
             }
-        },
-        confirmButton = { TextButton(onClick = { onPick(hex) }) { M3Text("Đặt") } },
-        dismissButton = { TextButton(onClick = onDismiss) { M3Text("Huỷ") } },
-    )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CouiTextButton(text = "Huỷ", onClick = onDismiss,
+                    modifier = Modifier.weight(1f))
+                CouiTextButton(text = "Đặt",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = { onPick(hex) }, modifier = Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable
@@ -827,17 +739,15 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPr
         item {
             GroupCard("Giao diện") {
                 Column {
-                    SegmentRow(listOf("COUI", "Material 3"),
-                        if (snap.style.isCouiLike) 0 else 1) {
-                        onUiPref("style", if (it == 0) "COUI" else "MATERIAL")
-                    }
+                    // Chỉ còn giao diện COUI (Material 3 đã bỏ): không còn
+                    // hàng chọn style COUI/Material 3.
                     val themes = listOf("auto" to "Tự động", "light" to "Sáng",
                         "dark" to "Tối", "amoled" to "AMOLED")
                     SegmentRow(themes.map { it.second },
                         themes.indexOfFirst { it.first == snap.theme }.coerceAtLeast(0)) {
                         onUiPref("theme", themes[it].first)
                     }
-                    M3Text("Màu nổi bật", color = subColor(), fontSize = 13.sp,
+                    CouiText("Màu nổi bật", color = subColor(), fontSize = 13.sp,
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                     var showPicker by remember { mutableStateOf(false) }
                     // Vùng bấm 48dp (vòng màu giữ 34dp) + nhãn TalkBack;
@@ -856,7 +766,7 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPr
                                         Box(Modifier.size(34.dp).clip(CircleShape).background(color),
                                             contentAlignment = Alignment.Center) {
                                             if (snap.accent.equals(hex, true))
-                                                M3Text("✓", color = Color.White,
+                                                CouiText("✓", color = Color.White,
                                                     fontWeight = FontWeight.Bold)
                                         }
                                     }
@@ -884,7 +794,7 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPr
                                             .border(1.dp, subColor(), CircleShape),
                                             contentAlignment = Alignment.Center) {
                                             if (customSelected)
-                                                M3Text("✓", color = Color.White,
+                                                CouiText("✓", color = Color.White,
                                                     fontWeight = FontWeight.Bold)
                                         }
                                     }
@@ -907,7 +817,7 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPr
                             onUiPref("accent", hex)
                         }
                     }
-                    M3Text("Icon và tên app đổi màu theo màu nổi bật này.",
+                    CouiText("Icon và tên app đổi màu theo màu nổi bật này.",
                         color = subColor(), fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     Spacer(Modifier.height(8.dp))
@@ -925,23 +835,25 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPr
                 }
             }
             if (showAbout) {
-                AlertDialog(
+                WindowDialog(
+                    show = true,
+                    title = "AppPatcher $version",
                     onDismissRequest = { showAbout = false },
-                    title = { M3Text("AppPatcher $version") },
-                    text = {
-                        Column {
-                            M3Text("Module LSPosed vá 6 ứng dụng (phạm vi 7 gói). " +
-                                "Đổi công tắc xong cần buộc dừng ứng dụng đích rồi mở lại mới áp dụng.")
-                            Spacer(Modifier.height(10.dp))
-                            MODULES.forEach { m ->
-                                M3Text("• ${m.name}: ${m.desc}", fontSize = 13.sp)
-                            }
+                ) {
+                    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                        CouiText("Module LSPosed vá 6 ứng dụng (phạm vi 7 gói). " +
+                            "Đổi công tắc xong cần buộc dừng ứng dụng đích rồi mở lại mới áp dụng.")
+                        Spacer(Modifier.height(10.dp))
+                        MODULES.forEach { m ->
+                            CouiText("• ${m.name}: ${m.desc}", fontSize = 13.sp)
                         }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showAbout = false }) { M3Text("Đóng") }
-                    },
-                )
+                        Spacer(Modifier.height(16.dp))
+                        CouiTextButton(text = "Đóng",
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = { showAbout = false },
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
     }
@@ -1055,12 +967,12 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
                     .semantics(mergeDescendants = true) { contentDescription = "Quay lại" }
                     .clickable { onBack() },
                     contentAlignment = Alignment.Center) {
-                    M3Text("‹", fontSize = 30.sp, color = accent)
+                    CouiText("‹", fontSize = 30.sp, color = accent)
                 }
                 CouiIcon(m.icon, null, Modifier.padding(start = 8.dp).size(28.dp), tint = accent)
                 ScreenTitle(m.name, accentName = true)
             }
-            M3Text(note, color = subColor(), fontSize = 13.sp,
+            CouiText(note, color = subColor(), fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
         item {
@@ -1077,21 +989,9 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
             val masterKey = items.first().key
             val masterOn = values[masterKey] ?: defaultFor(masterKey)
             GroupCard(if (id == "messenger") "Quyền riêng tư và giao diện" else "Tính năng") {
-                if (LocalUiStyle.current.isCouiLike) {
-                    CardListGroup {
-                        items.forEach { item ->
-                            item(key = item.key) {
-                                SwitchRow(item.title, item.desc,
-                                    values[item.key] ?: defaultFor(item.key),
-                                    state.service != null && (item.key == masterKey || masterOn)) { v ->
-                                    onToggle(item, v)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Column {
-                        items.forEach { item ->
+                CardListGroup {
+                    items.forEach { item ->
+                        item(key = item.key) {
                             SwitchRow(item.title, item.desc,
                                 values[item.key] ?: defaultFor(item.key),
                                 state.service != null && (item.key == masterKey || masterOn)) { v ->
@@ -1113,7 +1013,7 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
                 "photos" -> "Dựa trên PixelMask (kinginu, MIT). Google quyết định quyền lợi phía máy chủ nên sao lưu không giới hạn có thể bị chấm dứt bất cứ lúc nào. Vào ảnh đại diện → Cài đặt Photos → Sao lưu: phải hiện dòng Pixel này sao lưu không giới hạn miễn phí. Chưa hiện thì xóa bộ nhớ đệm Google Photos rồi mở lại.\n\n" + photosDiag(ctx)
                 else -> "Dựa trên Gmail Hide Ads (MrxSiN, GPL-3.0). Gmail chỉ đưa quảng cáo vào tab Quảng cáo/Mạng xã hội và không thường xuyên; tắt tab Quảng cáo trong Gmail thì không còn quảng cáo để xóa."
             }
-            M3Text(footer, color = subColor(), fontSize = 13.sp,
+            CouiText(footer, color = subColor(), fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
     }

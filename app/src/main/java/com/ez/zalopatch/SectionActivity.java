@@ -666,7 +666,7 @@ public final class SectionActivity {
         }
 
         private void confirmPromoServices(Context target, ZpSwitchPreference preference) {
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
                     .setTitle(R.string.zp_tweak_hide_promo_services)
                     .setMessage(R.string.zp_tweak_hide_promo_services_summary)
                     .setNegativeButton(R.string.zp_cancel, null)

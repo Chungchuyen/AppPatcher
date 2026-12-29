@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AppPatcher" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- v1.4.2: parent Material 3 -> AppCompat (đã gỡ thư viện Material). Các attr
+         màu kiểu Material do app tự khai báo trong ap_attrs.xml nên các item
+         dưới đây giữ nguyên giá trị. -->
+    <style name="Theme.AppPatcher" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="colorPrimary">#EDEEF0</item>
         <item name="colorOnPrimary">#0A0A0B</item>
         <item name="colorPrimaryContainer">#26282D</item>
@@ -15,7 +18,6 @@
         <item name="android:statusBarColor">#0A0A0B</item>
         <item name="android:navigationBarColor">#0A0A0B</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.AppCompat.Dialog.Alert</item>
     </style>
 </resources>

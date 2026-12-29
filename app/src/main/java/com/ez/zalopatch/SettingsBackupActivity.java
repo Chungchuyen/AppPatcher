@@ -7,7 +7,7 @@ import android.os.Bundle;
 
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 public final class SettingsBackupActivity {
     private SettingsBackupActivity() {
@@ -47,7 +47,7 @@ public final class SettingsBackupActivity {
         }
 
         private void confirmImport() {
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(R.string.zp_backup_import_dialog_title)
                     .setMessage(R.string.zp_backup_import_dialog_message)
                     .setNegativeButton(R.string.zp_cancel, null)

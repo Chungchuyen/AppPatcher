@@ -11,7 +11,6 @@ import android.widget.EditText;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -36,7 +35,7 @@ final class HostPackagesDialog {
         android.widget.FrameLayout container = new android.widget.FrameLayout(context);
         container.setPadding(padding, 0, padding, 0);
         container.addView(input);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(context)
+        AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(R.string.zp_host_packages_title)
                 .setMessage(R.string.zp_host_packages_explanation)
                 .setView(container)
@@ -77,7 +76,7 @@ final class HostPackagesDialog {
                     Activity activity = (Activity) ui;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
                 }
-                new MaterialAlertDialogBuilder(ui)
+                new AlertDialog.Builder(ui)
                         .setTitle(R.string.zp_lsposed_scope_title)
                         .setMessage(ui.getString(R.string.zp_lsposed_scope_clone_prompt,
                                 String.join(", ", missing)))

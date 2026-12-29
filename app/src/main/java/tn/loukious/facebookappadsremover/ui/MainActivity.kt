@@ -10,14 +10,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.padding
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Text as CouiText
+import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
+import io.github.suqi8.coui.kmp.basic.TextField as CouiTextField
+import io.github.suqi8.coui.kmp.window.WindowDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -576,61 +580,66 @@ private fun SessionPasswordDialog(
         SessionPasswordKind.IMPORT_FILE ->
             "File này đã mã hoá. Nhập đúng mật khẩu đã đặt lúc xuất để khôi phục phiên."
     }
-    AlertDialog(
+    // WindowDialog COUI (cấp cửa sổ, không cần Scaffold — dialog này nằm
+    // ngoài SettingsApp nên không dùng được OverlayDialog): tiêu đề +
+    // giải thích vào summary có sẵn, ô nhập + nút vào content.
+    WindowDialog(
+        show = true,
+        title = title,
+        summary = explanation,
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                Text(explanation)
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("Mật khẩu") },
+    ) {
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            CouiTextField(
+                value = password,
+                onValueChange = { password = it; error = null },
+                label = "Mật khẩu",
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (kind == SessionPasswordKind.EXPORT) {
+                Spacer(Modifier.height(8.dp))
+                CouiTextField(
+                    value = repeated,
+                    onValueChange = { repeated = it; error = null },
+                    label = "Nhập lại mật khẩu",
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (kind == SessionPasswordKind.EXPORT) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = repeated,
-                        onValueChange = { repeated = it; error = null },
-                        label = { Text("Nhập lại mật khẩu") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                error?.let {
-                    Spacer(Modifier.height(8.dp))
-                    Text(it)
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                error = when {
-                    kind == SessionPasswordKind.EXPORT &&
-                        password.length < SessionCrypto.MIN_PASSWORD_LENGTH ->
-                        "Mật khẩu tối thiểu ${SessionCrypto.MIN_PASSWORD_LENGTH} ký tự"
-                    kind == SessionPasswordKind.EXPORT && password != repeated ->
-                        "Hai lần nhập mật khẩu không khớp"
-                    kind == SessionPasswordKind.IMPORT_FILE && password.isEmpty() ->
-                        "Chưa nhập mật khẩu của file"
-                    else -> null
-                }
-                if (error == null) onConfirm(password.toCharArray())
-            }) {
-                Text(if (kind == SessionPasswordKind.EXPORT) "Xuất" else "Nhập")
+            error?.let {
+                Spacer(Modifier.height(8.dp))
+                CouiText(it)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Huỷ") }
-        },
-    )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CouiTextButton(text = "Huỷ", onClick = onDismiss,
+                    modifier = Modifier.weight(1f))
+                CouiTextButton(
+                    text = if (kind == SessionPasswordKind.EXPORT) "Xuất" else "Nhập",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        error = when {
+                            kind == SessionPasswordKind.EXPORT &&
+                                password.length < SessionCrypto.MIN_PASSWORD_LENGTH ->
+                                "Mật khẩu tối thiểu ${SessionCrypto.MIN_PASSWORD_LENGTH} ký tự"
+                            kind == SessionPasswordKind.EXPORT && password != repeated ->
+                                "Hai lần nhập mật khẩu không khớp"
+                            kind == SessionPasswordKind.IMPORT_FILE && password.isEmpty() ->
+                                "Chưa nhập mật khẩu của file"
+                            else -> null
+                        }
+                        if (error == null) onConfirm(password.toCharArray())
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
 }
 
 private const val FACEBOOK = "com.facebook.katana"

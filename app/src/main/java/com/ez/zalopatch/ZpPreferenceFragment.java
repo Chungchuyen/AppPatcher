@@ -14,7 +14,7 @@ import androidx.preference.PreferenceFragmentCompat;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 /**
  * Shared settings list behavior. Rows draw their own connected-group dividers, so the framework
@@ -46,7 +46,7 @@ public abstract class ZpPreferenceFragment extends PreferenceFragmentCompat {
         }
         CharSequence title = list.getDialogTitle() == null
                 ? list.getTitle() : list.getDialogTitle();
-        new MaterialAlertDialogBuilder(requireContext())
+        new AlertDialog.Builder(requireContext())
                 .setTitle(title)
                 .setSingleChoiceItems(entries, list.findIndexOfValue(list.getValue()),
                         (dialog, which) -> {

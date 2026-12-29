@@ -23,7 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 import java.io.File;
 import java.io.IOException;
@@ -182,7 +182,7 @@ public final class CallRecordingsActivity {
         }
 
         private void confirmDelete(CallRecordingStore.Entry entry) {
-            MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
+            AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                     .setTitle(entry.raw
                             ? R.string.zp_call_recording_delete_raw_title
                             : R.string.zp_call_recording_delete_title)

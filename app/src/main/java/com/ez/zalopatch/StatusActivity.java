@@ -31,7 +31,7 @@ import androidx.preference.PreferenceScreen;
 import androidx.preference.PreferenceViewHolder;
 import androidx.transition.Slide;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -197,7 +197,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             labels[index] = instanceOption(packageName, installed[index]);
             if (packageName.equals(selectedPackage)) checked = index;
         }
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         Context themed = builder.getContext();
         android.content.res.TypedArray style = themed.obtainStyledAttributes(null,
                 androidx.appcompat.R.styleable.AlertDialog,

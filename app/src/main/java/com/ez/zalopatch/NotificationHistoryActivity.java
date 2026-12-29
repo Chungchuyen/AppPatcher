@@ -3,6 +3,7 @@ package com.ez.zalopatch;
 import com.apppatcher.module.R;
 
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,10 +18,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.chip.Chip;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.AppCompatButton;
+import androidx.fragment.app.DialogFragment;
 
 import java.text.DateFormat;
 import java.util.Date;
@@ -39,9 +39,9 @@ public final class NotificationHistoryActivity {
         private HistoryAdapter adapter;
         private TextView storage;
         private TextView empty;
-        private MaterialButton export;
-        private MaterialButton clear;
-        private Chip filter;
+        private AppCompatButton export;
+        private AppCompatButton clear;
+        private AppCompatButton filter;
 
         static HistoryFragment forBucket(String initialBucket) {
             HistoryFragment fragment = new HistoryFragment();
@@ -130,7 +130,7 @@ public final class NotificationHistoryActivity {
         }
 
         private void confirmClear() {
-            new MaterialAlertDialogBuilder(requireContext())
+            new AlertDialog.Builder(requireContext())
                     .setTitle(R.string.zp_history_clear_title)
                     .setMessage(R.string.zp_history_clear_message)
                     .setNegativeButton(R.string.zp_cancel, null)
@@ -278,7 +278,7 @@ public final class NotificationHistoryActivity {
         }
     }
 
-    public static final class HistoryDetailSheet extends BottomSheetDialogFragment {
+    public static final class HistoryDetailSheet extends DialogFragment {
         private static final String ARG_ID = "id";
 
         static void show(androidx.fragment.app.FragmentManager manager, long id) {
@@ -287,6 +287,21 @@ public final class NotificationHistoryActivity {
             args.putLong(ARG_ID, id);
             sheet.setArguments(args);
             sheet.show(manager, "notification-history-detail");
+        }
+
+        @Override
+        public void onStart() {
+            super.onStart();
+            // AppCompat DialogFragment has no bottom-sheet behavior: keep the sheet
+            // at the bottom of the screen, full width, like before. Drag-to-dismiss
+            // is gone; the Close button and Back still dismiss it.
+            android.app.Dialog dialog = getDialog();
+            if (dialog == null) return;
+            android.view.Window window = dialog.getWindow();
+            if (window == null) return;
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            window.setGravity(Gravity.BOTTOM);
         }
 
         @Nullable
@@ -299,7 +314,7 @@ public final class NotificationHistoryActivity {
         @Override
         public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
             super.onViewCreated(view, savedInstanceState);
-            MaterialButton close = view.findViewById(R.id.zp_sheet_close);
+            AppCompatButton close = view.findViewById(R.id.zp_sheet_close);
             close.setOnClickListener(clicked -> dismiss());
             TextView title = view.findViewById(R.id.zp_sheet_title);
             TextView body = view.findViewById(R.id.zp_sheet_body);

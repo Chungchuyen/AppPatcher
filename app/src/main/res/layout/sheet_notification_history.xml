@@ -30,9 +30,9 @@
             android:textColor="@color/zp_text_secondary" />
     </view>
 
-    <com.google.android.material.button.MaterialButton
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/zp_sheet_close"
-        style="@style/Widget.Material3.Button.TextButton"
+        style="@style/Widget.AppCompat.Button.Borderless"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end"

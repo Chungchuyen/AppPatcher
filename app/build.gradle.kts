@@ -38,8 +38,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 41
-        versionName = "1.4.1"
+        versionCode = 42
+        versionName = "1.4.2"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -65,11 +65,13 @@ android {
 
     buildTypes {
         release {
-            // Không minify/obfuscate: module gốc cũng không minify, phần Zalo/Facebook
-            // dùng reflection và đọc resource theo tên trong tiến trình app đích.
-            // Đổi lại build nhanh và ít rủi ro vỡ hook; APK to hơn một chút.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Bật R8 (minify + thu gọn tài nguyên) từ v1.4.2, kèm luật giữ trong
+            // proguard-rules.pro cho: 6 entry point Xposed trong java_init.list,
+            // toàn bộ code 6 module (Zalo/Facebook/TikTok/Messenger/Photos/Gmail),
+            // DexKit + libxposed, class cấu hình đọc qua reflection, và hàm
+            // native JNI. Không giữ là R8 cắt/đổi tên là gãy hook trong app đích.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("apppatcher")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -276,7 +278,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
-    implementation("androidx.compose.material3:material3:1.5.0-alpha28")
     implementation("androidx.graphics:graphics-shapes:1.0.1")
     implementation("androidx.activity:activity-compose:1.12.3")
     implementation("androidx.core:core-ktx:1.16.0")
@@ -288,10 +289,9 @@ dependencies {
     implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.0.0")
     implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.0.0")
 
-    // Màn hình Zalo: AppCompat + Preference + Material Views.
+    // Màn hình Zalo: AppCompat + Preference (v1.4.2 bỏ thư viện Material Views).
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.preference:preference:1.2.1")
-    implementation("com.google.android.material:material:1.12.0")
 
     // LSPosed libxposed API 102: api do framework cấp trong tiến trình app đích,
     // service là kênh ghi remote preferences từ app AppPatcher.
