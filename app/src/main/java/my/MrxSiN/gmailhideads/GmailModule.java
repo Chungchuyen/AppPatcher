@@ -102,8 +102,8 @@ public final class GmailModule extends XposedModule {
             // fail-closed (không xoá quảng cáo) thay vì đoán mặc định
             // bật từng bỏ qua công tắc đã tắt. Đánh đổi: prefs lỗi thật
             // thì tiến trình Gmail này còn quảng cáo, khởi động lại Gmail
-            // để thử lại; mặc định bật chỉ áp khi đọc được prefs mà khoá
-            // chưa có.
+            // để thử lại; khoá chưa có thì mặc định tắt (từ v1.4.1),
+            // không tự bật lại sau khi xóa dữ liệu/cài lại.
             enabled = lastKnownEnabled;
             if (enabled == null) {
                 log(4, "AppPatcher Gmail",
@@ -117,13 +117,18 @@ public final class GmailModule extends XposedModule {
         installAddView();
     }
 
-    /** Đọc toggle: TRUE/FALSE khi đọc được (khoá chưa có = mặc định bật),
-     *  null khi không đọc được (prefs null hoặc ném lỗi). */
+    /** Đọc toggle: TRUE/FALSE khi đọc được (khoá chưa có = mặc định TẮT
+     *  từ v1.4.1: xóa dữ liệu/cài lại không tự bật lại), null khi không
+     *  đọc được (prefs null hoặc ném lỗi). Dùng contains() để phân biệt
+     *  khoá chưa có với khoá đã có = false: người đang bật (khoá = true)
+     *  giữ nguyên bật, chỉ khoá chưa có mới tắt. */
     private Boolean readEnabled() {
         try {
             SharedPreferences prefs = getRemotePreferences(GROUP);
             if (prefs == null) return null;
-            boolean value = prefs.getBoolean(KEY_ENABLED, true);
+            boolean value = prefs.contains(KEY_ENABLED)
+                    ? prefs.getBoolean(KEY_ENABLED, false)
+                    : false;
             lastKnownEnabled = value;
             return value;
         } catch (Throwable failure) {

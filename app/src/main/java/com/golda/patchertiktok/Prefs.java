@@ -205,6 +205,9 @@ final class Prefs {
     private static final Map<String, Boolean> FLAGS = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile SharedPreferences preferences;
+    /** v1.4.1: true once the master switch has been read from disk (present, or absent
+     *  with the default). Until then the module is OFF — see {@link #moduleEnabledRaw()}. */
+    private static volatile boolean masterRead;
     private static volatile String region = DEFAULT_REGION;
     private static volatile int oldVideoDays = DEFAULT_OLD_VIDEO_DAYS;
     private static volatile int oldVideoHours;
@@ -331,13 +334,21 @@ final class Prefs {
      * đang chạy; FLAGS trong bộ nhớ sẽ cũ cho tới khi TikTok khởi động lại,
      * mà màn cài đặt phải xám đúng ngay khi mở. Chỉ đọc đúng 1 khoá nên rẻ
      * và không chạm tới các giá trị khác.
+     * v1.4.1: MODE_MULTI_PROCESS — shell sửa file trực tiếp (su + sed) sau lưng
+     * TikTok, mà getSharedPreferences MODE_PRIVATE không bao giờ nạp lại map đã
+     * cache (AOSP chỉ nạp lại khi MODE_MULTI_PROCESS hoặc targetSdk < Honeycomb),
+     * nên đọc MODE_PRIVATE ở đây sẽ trả về giá trị cũ trong bộ nhớ và lần apply()
+     * sau đó sẽ ghi cả map cũ đè lên thay đổi của shell. Cờ này bắt instance đã
+     * cache kiểm tra lại file (mtime/size) và nạp lại khi file đã đổi, nên cả
+     * FLAGS lẫn map trong bộ nhớ đều tươi sau lần gọi này.
      */
     static void reloadMaster(Context context) {
         if (context == null) return;
         try {
-            boolean value = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            boolean value = context.getSharedPreferences(FILE, Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS)
                     .getBoolean(MODULE_ENABLED, true);
             FLAGS.put(MODULE_ENABLED, value);
+            masterRead = true;
         } catch (RuntimeException ignored) { }
     }
 
@@ -351,7 +362,9 @@ final class Prefs {
         SettingsMigration.upgrade(loaded);
         Map<String, ?> all = loaded.getAll();
         SharedPreferences.Editor repair = null;
+        repair = readMaster(all, loaded, repair);
         for (String key : DEFAULTS.keySet()) {
+            if (MODULE_ENABLED.equals(key)) continue;
             Object value = all.get(key);
             if (value instanceof Boolean) {
                 FLAGS.put(key, (Boolean) value);
@@ -408,6 +421,30 @@ final class Prefs {
         }
         if (repair != null) repair.apply();
         rebuildRules();
+    }
+
+    /**
+     * v1.4.1: the master switch fails closed. It is ON by default only when the file
+     * was read and the key is absent (a fresh install). A value stored with the wrong
+     * type is not a readable "on": it reads as OFF and is repaired to OFF, so a damaged
+     * value can never silently re-enable the module. When the load fails before this
+     * key is reached, {@link #masterRead} stays false and the module stays OFF.
+     */
+    private static SharedPreferences.Editor readMaster(Map<String, ?> all,
+                                                       SharedPreferences loaded,
+                                                       SharedPreferences.Editor repair) {
+        Object value = all.get(MODULE_ENABLED);
+        if (value instanceof Boolean) {
+            FLAGS.put(MODULE_ENABLED, (Boolean) value);
+        } else if (!all.containsKey(MODULE_ENABLED)) {
+            FLAGS.put(MODULE_ENABLED, true);
+        } else {
+            FLAGS.put(MODULE_ENABLED, false);
+            if (repair == null) repair = loaded.edit();
+            repair.putBoolean(MODULE_ENABLED, false);
+        }
+        masterRead = true;
+        return repair;
     }
 
     private static int intValue(Map<String, ?> all, String key, int fallback) {
@@ -537,17 +574,23 @@ final class Prefs {
     static boolean on(String key) {
         // v1.3.8: công tắc tổng — tắt thì mọi tính năng đọc thành tắt, vì
         // mọi hook đều đọc toggle qua on() mỗi lần gọi (xem Module.load).
-        // Riêng khoá tổng tự đọc giá trị thật để màn cài đặt vẫn bật/tắt
-        // lại được. Khoá chưa lưu lần nào dùng mặc định (tổng: BẬT).
-        if (!MODULE_ENABLED.equals(key) && !moduleEnabledRaw()) return false;
+        // v1.4.1: cả khoá tổng cũng qua moduleEnabledRaw(): trước khi cờ tổng
+        // được đọc từ đĩa lần nào thì on() trả TẮT cho mọi khoá, kể cả chính nó
+        // (fail closed — xem moduleEnabledRaw). Khoá chưa lưu lần nào dùng mặc
+        // định (tổng: BẬT) — nhưng chỉ khi file đã đọc được mà key chưa có.
+        if (!moduleEnabledRaw()) return false;
         Boolean value = FLAGS.get(key);
         if (value != null) return value;
         Boolean fallback = DEFAULTS.get(key);
         return fallback != null && fallback;
     }
 
-    /** Giá trị thật của công tắc tổng, không qua cửa chặn (tránh đệ quy). */
+    /** Giá trị thật của công tắc tổng, không qua cửa chặn (tránh đệ quy).
+     *  v1.4.1: fail closed — trước khi cờ tổng được đọc từ đĩa lần nào (chưa load
+     *  cài đặt, hoặc load lỗi giữa chừng), module coi như TẮT, kể cả khi FLAGS
+     *  trống và DEFAULTS ghi BẬT. */
     private static boolean moduleEnabledRaw() {
+        if (preferences == null || !masterRead) return false;
         Boolean value = FLAGS.get(MODULE_ENABLED);
         if (value != null) return value;
         Boolean fallback = DEFAULTS.get(MODULE_ENABLED);
@@ -558,8 +601,18 @@ final class Prefs {
         // A retired switch or a text choice must never become a boolean in the live settings.
         if (EXTRA_FEATURES.equals(key) || NO_DOUBLE_TAP_LIKE.equals(key) || DOUBLE_TAP_ACTION.equals(key)) return;
         FLAGS.put(key, value);
+        // The user just set the master switch explicitly, so its value is known now.
+        if (MODULE_ENABLED.equals(key)) masterRead = true;
         SharedPreferences current = preferences;
-        if (current != null) current.edit().putBoolean(key, value).apply();
+        if (current != null) {
+            // v1.4.1: re-assert the master switch from FLAGS. apply() writes the whole
+            // cached map, so a stale map would otherwise overwrite a change the shell
+            // made to the file (module_enabled=false) with the old value.
+            SharedPreferences.Editor editor = current.edit().putBoolean(key, value);
+            Boolean master = FLAGS.get(MODULE_ENABLED);
+            if (master != null && !MODULE_ENABLED.equals(key)) editor.putBoolean(MODULE_ENABLED, master);
+            editor.apply();
+        }
         notifyChanged();
     }
 

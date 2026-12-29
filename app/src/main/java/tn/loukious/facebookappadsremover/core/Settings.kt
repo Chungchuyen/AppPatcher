@@ -168,16 +168,43 @@ object Settings {
      *  khoá vắng mặt (người dùng cũ chưa mở màn cài đặt) đọc thành bật. */
     const val MODULE_ENABLED = "module.enabled"
 
-    fun moduleEnabled(): Boolean =
-        getBoolean(MODULE_ENABLED, true)
+    /**
+     * Công tắc tổng, đọc qua prefs đã [init]: Boolean? — null khi KHÔNG
+     * ĐỌC ĐƯỢC prefs (chưa init / prefs null / ném lỗi) → cổng tổng coi
+     * như TẮT (fail-closed, xem ModuleMain). Đọc được prefs mà khoá chưa
+     * có → BẬT (mặc định, máy mới cài). Đọc thẳng prefs, không qua
+     * [getBoolean]/snapshot: snapshot nuốt lỗi thành map rỗng, trông như
+     * "khoá chưa có" → BẬT, tức fail-open.
+     */
+    fun moduleEnabled(): Boolean? {
+        val source = prefs ?: return null
+        return runCatching {
+            if (source.contains(MODULE_ENABLED)) source.getBoolean(MODULE_ENABLED, true) else true
+        }.onFailure { L.w(TAG, "không đọc được cờ module.enabled, fail-closed", it) }
+            .getOrNull()
+    }
 
-    /** Đọc sớm ở onPackageReady (trước Settings.init, chưa có Context):
-     *  chỉ remote preferences; nhóm trống/không có khoá = BẬT (mặc định). */
-    fun moduleEnabledEarly(module: XposedInterface?): Boolean =
-        runCatching {
+    /**
+     * Đọc sớm ở onPackageReady (trước Settings.init, chưa có Context):
+     * chỉ remote preferences. Boolean? — null khi không đọc được prefs
+     * (remote null / ném lỗi) → cổng tổng coi như TẮT (fail-closed, mẫu
+     * Photos/Gmail). Đọc được prefs mà khoá chưa có → BẬT (mặc định).
+     */
+    fun moduleEnabledEarly(module: XposedInterface?): Boolean? {
+        val remote = try {
             module?.getRemotePreferences(NAME)
-                ?.getBoolean(MODULE_ENABLED, true) != false
-        }.getOrDefault(true)
+        } catch (t: Throwable) {
+            L.w(TAG, "không đọc được cờ module.enabled (remote prefs lỗi), fail-closed", t)
+            return null
+        } ?: run {
+            L.w(TAG, "không đọc được cờ module.enabled (remote prefs null), fail-closed")
+            return null
+        }
+        return runCatching {
+            if (remote.contains(MODULE_ENABLED)) remote.getBoolean(MODULE_ENABLED, true) else true
+        }.onFailure { L.w(TAG, "không đọc được cờ module.enabled, fail-closed", it) }
+            .getOrNull()
+    }
 
     fun sessionTrackingEnabled(): Boolean =
         getBoolean(ACCOUNT_SESSION_TRACKING, false)
@@ -202,21 +229,48 @@ object Settings {
      * ModuleMain.onAppCreated, before any hook reads a toggle.
      */
     fun init(module: XposedInterface?, context: Context) {
-        val remote = module?.let {
-            runCatching { it.getRemotePreferences(NAME) }
-                .onFailure { L.w(TAG, "getRemotePreferences($NAME) threw", it) }
-                .getOrNull()
+        // Remote đọc được hay không: remoteFailed = không đọc được (ném
+        // lỗi / trả null / đọc .all lỗi) — khác với đọc được mà trống
+        // (màn cài đặt chưa từng mở). Chỉ trường hợp đọc được mà trống
+        // mới được rơi về legacy không có khoá mà vẫn BẬT (máy mới cài);
+        // remote lỗi mà legacy cũng không ghi rõ cờ module.enabled thì
+        // prefs = null để moduleEnabled() fail-closed, tránh fail-open
+        // qua công tắc tổng đã tắt.
+        var remote: SharedPreferences? = null
+        var remoteNonEmpty = false
+        var remoteFailed = false
+        if (module != null) {
+            try {
+                remote = module.getRemotePreferences(NAME)
+                if (remote == null) {
+                    remoteFailed = true
+                } else {
+                    remoteNonEmpty = remote.all.isNotEmpty()
+                }
+            } catch (t: Throwable) {
+                L.w(TAG, "getRemotePreferences($NAME) threw", t)
+                remoteFailed = true
+            }
         }
         val legacy = runCatching {
             context.getSharedPreferences(LEGACY_NAME, Context.MODE_PRIVATE)
         }.getOrNull()
         // Empty remote file = the settings app was never opened → keep
         // honoring whatever the legacy file holds until the UI takes over.
-        val source = if (remote != null && remote.all.isNotEmpty()) remote else legacy
+        val legacyHasMasterFlag = legacy?.let {
+            runCatching { it.contains(MODULE_ENABLED) }.getOrDefault(false)
+        } == true
+        val source = when {
+            remoteNonEmpty -> remote
+            remoteFailed -> if (legacyHasMasterFlag) legacy else null
+            else -> legacy
+        }
         prefs = source
         sourceName = when {
-            source === remote -> "remote preferences ($NAME)"
-            source === legacy -> "legacy local prefs ($LEGACY_NAME)"
+            source != null && source === remote -> "remote preferences ($NAME)"
+            source != null && source === legacy -> "legacy local prefs ($LEGACY_NAME)"
+            remoteFailed -> "không đọc được cờ module.enabled " +
+                "(remote lỗi, legacy không có cờ) — fail-closed"
             else -> "không có (dùng mặc định)"
         }
         L.i(TAG, "toggle source: $sourceName")

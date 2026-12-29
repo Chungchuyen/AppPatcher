@@ -185,7 +185,16 @@ class MainActivity : ComponentActivity(), SettingsModel {
 
     override fun setOn(spec: ToggleSpec, on: Boolean) {
         values[spec.key] = on
-        prefs?.edit()?.putBoolean(spec.key, on)?.apply()
+        val editor = prefs?.edit()?.putBoolean(spec.key, on)
+        if (spec.key == Settings.MODULE_ENABLED) {
+            // Công tắc tổng: ghi đồng bộ (commit) để lần khởi động lại
+            // Facebook ngay sau đó không đọc phải giá trị cũ — apply()
+            // ghi bất đồng bộ, Facebook có thể đọc trước khi kịp ghi.
+            // Chỉ cờ này đổi sang commit, các toggle khác giữ apply().
+            editor?.commit()
+        } else {
+            editor?.apply()
+        }
         ui.markChanged()
     }
 

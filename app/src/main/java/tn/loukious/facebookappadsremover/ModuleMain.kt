@@ -120,7 +120,13 @@ class ModuleMain : XposedModule() {
         // this observer later if the class is not yet available.
         // v1.1.4: theo dõi phiên mặc định TẮT (A/B chuyển tài khoản).
         // Tắt thì không cài factory observer/getString/equals chút nào.
-        if (Settings.sessionTrackingEnabledEarly(this)) {
+        // v1.4.1: khối này từng chạy TRƯỚC cổng tổng bên dưới, nên
+        // installSessionSource hook thật vào LightSharedPreferencesImpl
+        // (constructor + getString) dù module đã tắt — thêm điều kiện
+        // công tắc tổng vào đây (cách ít xáo trộn hơn dời khối).
+        if (Settings.sessionTrackingEnabledEarly(this) &&
+            Settings.moduleEnabledEarly(this) == true
+        ) {
             runCatching { AccountHook.installSessionSource(this, param.classLoader) }
                 .onFailure { L.w(TAG, "early account store observer failed", it) }
         } else {
@@ -130,8 +136,16 @@ class ModuleMain : XposedModule() {
 
         // v1.3.8: công tắc tổng — tắt thì không hook cả onCreate của
         // Facebook, onAppCreated cũng không chạy; mặc định BẬT.
-        if (!Settings.moduleEnabledEarly(this)) {
-            L.i(TAG, "Module disabled by master switch — skipping Facebook hooks")
+        // v1.4.1: moduleEnabledEarly() trả Boolean? — null = không đọc
+        // được cờ → fail-closed (coi như TẮT); đọc được mà khoá chưa có
+        // thì BẬT (máy mới cài).
+        val masterEnabledEarly = Settings.moduleEnabledEarly(this)
+        if (masterEnabledEarly != true) {
+            if (masterEnabledEarly == null) {
+                L.w(TAG, "không đọc được cờ module.enabled, fail-closed — skipping Facebook hooks")
+            } else {
+                L.i(TAG, "Module disabled by master switch — skipping Facebook hooks")
+            }
             return
         }
 
@@ -197,9 +211,17 @@ class ModuleMain : XposedModule() {
         // v1.3.8: công tắc tổng (phòng thủ thêm cho điểm chặn ở
         // onPackageReady) — tắt thì không cài hook nào, không nạp libdexkit,
         // không dò/probe DexKit; mặc định BẬT.
-        if (!Settings.moduleEnabled()) {
-            diagState = "module đã tắt theo công tắc"
-            L.i(TAG, "Module disabled by master switch — no hooks installed")
+        // v1.4.1: moduleEnabled() trả Boolean? — null = không đọc được cờ
+        // → fail-closed (coi như TẮT).
+        val masterEnabled = Settings.moduleEnabled()
+        if (masterEnabled != true) {
+            if (masterEnabled == null) {
+                diagState = "không đọc được cờ module.enabled — fail-closed"
+                L.w(TAG, "không đọc được cờ module.enabled, fail-closed — no hooks installed")
+            } else {
+                diagState = "module đã tắt theo công tắc"
+                L.i(TAG, "Module disabled by master switch — no hooks installed")
+            }
             return
         }
 

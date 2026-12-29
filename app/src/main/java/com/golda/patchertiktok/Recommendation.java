@@ -27,9 +27,17 @@ final class Recommendation {
 
     static void install(Application context, ClassLoader loader) {
         app = context;
-        Hooks.Replace language = new Hooks.Replace() {
-            @Override protected Object replace(Hooks.Call param) {
-                return language();
+        // v1.4.1: the master switch is checked on every call. Off: TikTok's own content
+        // language runs, so turning the module off stops forcing the user's language too.
+        // The try/catch keeps the old Replace guarantee: a failure of ours never reaches TikTok.
+        Hooks.Hook language = new Hooks.Hook() {
+            @Override protected void before(Hooks.Call param) {
+                if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
+                try {
+                    param.setResult(language());
+                } catch (Throwable error) {
+                    RuntimeLog.log("content language unavailable: " + error.getClass().getSimpleName());
+                }
             }
         };
         Class<?> service = Hooks.findClass(
@@ -37,9 +45,14 @@ final class Recommendation {
         if (service != null) {
             try {
                 Hooks.findAndHook(service, "getContentLanguage", language);
-                Hooks.findAndHook(service, "getLanguage", new Hooks.Replace() {
-                    @Override protected Object replace(Hooks.Call param) {
-                        return new ArrayList<>(Collections.singletonList(language()));
+                Hooks.findAndHook(service, "getLanguage", new Hooks.Hook() {
+                    @Override protected void before(Hooks.Call param) {
+                        if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
+                        try {
+                            param.setResult(new ArrayList<>(Collections.singletonList(language())));
+                        } catch (Throwable error) {
+                            RuntimeLog.log("content language unavailable: " + error.getClass().getSimpleName());
+                        }
                     }
                 });
             } catch (Throwable error) {

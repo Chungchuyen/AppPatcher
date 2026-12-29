@@ -76,6 +76,7 @@ final class RegionSpoof {
             int name = nameIndex;
             Hooks.hook(method, new Hooks.Hook() {
                 @Override protected void after(Hooks.Call param) {
+                    if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
                     Integer value = features.get(param.args[name]);
                     if (value != null) param.setResult(numeric ? value : String.valueOf(value));
                 }
@@ -132,6 +133,7 @@ final class RegionSpoof {
         if (type == null) return;
         Hooks.Hook hook = new Hooks.Hook() {
             @Override protected void after(Hooks.Call param) {
+                if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
                 Object key = param.args[0];
                 if (!(key instanceof String) || !((String) key).startsWith("gsm.")) return;
                 switch ((String) key) {
@@ -195,6 +197,7 @@ final class RegionSpoof {
             int name = nameIndex;
             Hooks.hook(method, new Hooks.Hook() {
                 @Override protected void after(Hooks.Call param) {
+                    if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
                     String value = features.get(param.args[name]);
                     if (value != null) param.setResult(value);
                 }
@@ -219,6 +222,7 @@ final class RegionSpoof {
         try {
             Hooks.findAndHook(TimeZone.class, "getID", new Hooks.Hook() {
                 @Override protected void after(Hooks.Call param) {
+                    if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
                     // getID is called often: compare first, the thread-local lookup is the rarer path.
                     if (real.equals(param.getResult()) && converting.get()[0] == 0) param.setResult(zone);
                 }
@@ -254,7 +258,10 @@ final class RegionSpoof {
 
     private static Hooks.Hook constant(Object value) {
         return new Hooks.Hook() {
-            @Override protected void before(Hooks.Call param) { param.setResult(value); }
+            @Override protected void before(Hooks.Call param) {
+                // v1.4.1: master off lets the real SIM values through (telephony + subscription).
+                if (Prefs.on(Prefs.MODULE_ENABLED)) param.setResult(value);
+            }
         };
     }
 }

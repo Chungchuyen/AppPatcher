@@ -154,7 +154,8 @@ public final class PhotosModule extends XposedModule {
             // một tiến trình còn hơn giả lập khi người dùng đã tắt.
             // Đánh đổi: prefs lỗi thật ở cả hai lần thử thì tiến trình
             // Photos này không được giả lập, khởi động lại Photos để thử
-            // lại; mặc định bật chỉ áp khi đọc được prefs mà khoá chưa có.
+            // lại; khoá chưa có cũng là tắt (readEnabled trả false),
+            // không còn mặc định bật.
             if (lastKnownEnabled != null) {
                 enabled = lastKnownEnabled;
             } else if (!finalAttempt) {
@@ -179,14 +180,17 @@ public final class PhotosModule extends XposedModule {
                 + " MODEL=" + Build.MODEL);
     }
 
-    /** Đọc toggle: TRUE/FALSE khi đọc được (khoá chưa có = mặc định bật),
+    /** Đọc toggle: TRUE/FALSE khi đọc được (khoá chưa có = mặc định tắt),
      *  null khi không đọc được (prefs null hoặc ném lỗi) — phân biệt
-     *  "chưa biết" với "mặc định bật" để không fail-open qua công tắc tắt. */
+     *  "chưa biết" với "mặc định tắt" để không fail-open qua công tắc tắt.
+     *  Dùng contains() để phân biệt key có/không: key đã có = true thì
+     *  vẫn bật như trước, chỉ key chưa có mới tắt. */
     private Boolean readEnabled() {
         try {
             SharedPreferences prefs = getRemotePreferences(GROUP);
             if (prefs == null) return null;
-            boolean value = prefs.getBoolean(KEY_ENABLED, true);
+            boolean value = prefs.contains(KEY_ENABLED)
+                    && prefs.getBoolean(KEY_ENABLED, false);
             lastKnownEnabled = value;
             return value;
         } catch (Throwable failure) {

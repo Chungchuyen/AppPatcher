@@ -214,6 +214,8 @@ final class Overlay {
     }
 
     private static float factor() {
+        // v1.4.1: master off means no scaling at all (1f), including no burn-in dimming.
+        if (!Prefs.on(Prefs.MODULE_ENABLED)) return 1f;
         float opacity = Math.max(0.1f, Math.min(1f, Prefs.number(Prefs.OVERLAY_OPACITY) / 100f));
         if (Prefs.number(Prefs.OVERLAY_OPACITY) <= 0) opacity = 1f;
         return dimmed && dims() ? Math.min(opacity, DIMMED) : opacity;

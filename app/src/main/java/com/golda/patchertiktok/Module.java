@@ -202,7 +202,14 @@ final class Module {
             for (Method method : Reflect.methods(type)) {
                 if (method.getParameterTypes().length == 0 && method.getReturnType() == boolean.class
                         && Modifier.isFinal(method.getModifiers()) && Modifier.isPublic(method.getModifiers())) {
-                    Hooks.hook(method, Hooks.constant(false));
+                    // v1.4.1: the master switch is checked on every call, like every other hook.
+                    // On: same as before, the method answers false. Off: the original method
+                    // runs, so Google sign-in is left exactly as TikTok wrote it.
+                    Hooks.hook(method, new Hooks.Hook() {
+                        @Override protected void before(Hooks.Call param) {
+                            if (Prefs.on(Prefs.MODULE_ENABLED)) param.setResult(false);
+                        }
+                    });
                 }
             }
         }

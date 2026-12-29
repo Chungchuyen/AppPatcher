@@ -79,6 +79,9 @@ final class RefreshRate {
     }
 
     private static long chosen() {
+        // v1.4.1: the master switch gates the rate. Off means 0, so adjust() clears
+        // our display mode again and the setFrameRate hooks let TikTok's own rate through.
+        if (!Prefs.on(Prefs.MODULE_ENABLED)) return 0;
         return Prefs.number(Prefs.REFRESH_RATE);
     }
 

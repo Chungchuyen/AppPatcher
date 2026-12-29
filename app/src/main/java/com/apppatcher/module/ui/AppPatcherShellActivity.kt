@@ -258,6 +258,11 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
                 if (ok) {
                     // Đổi trạng thái công tắc ngay, không cần thoát màn chính mở lại.
                     masterStates[m.id] = value
+                    // v1.4.1: tắt Photos thì xóa báo cáo chẩn đoán cũ (xem
+                    // clearPhotosDiagnostics) — không thì màn hình vẫn hiện
+                    // "Giả lập Build: 6/6 · Pixel" từ lần chạy trước, nhìn
+                    // như module vẫn hook dù hook đã hết thật.
+                    if (m.id == "photos" && !value) clearPhotosDiagnostics(ctx)
                     Toast.makeText(ctx,
                         (if (value) "Đã bật" else "Đã tắt") + " module ${m.name}" +
                             " — buộc dừng ${m.name} rồi mở lại mới áp dụng",
@@ -382,6 +387,9 @@ private fun masterGroupAndKey(id: String): Pair<String, String>? = when (id) {
     else -> null
 }
 
+/** Mặc định cờ tổng khi key chưa có (v1.4.1): Photos/Gmail mặc định TẮT; các module khác giữ BẬT như cũ (khớp mặc định trong module). */
+private fun masterDefaultOn(id: String): Boolean = id != "photos" && id != "gmail"
+
 /** null = không đọc được cờ (chưa kết nối LSPosed, hoặc root lỗi). */
 private fun readMasterFlag(ctx: Context, state: ServiceState, id: String): Boolean? {
     return when (id) {
@@ -393,7 +401,10 @@ private fun readMasterFlag(ctx: Context, state: ServiceState, id: String): Boole
             val (group, key) = masterGroupAndKey(id) ?: return null
             val svc = state.service ?: return null
             try {
-                svc.getRemotePreferences(group).getBoolean(key, true)
+                val prefs = svc.getRemotePreferences(group)
+                // v1.4.1: key chưa có thì dùng mặc định theo module (Photos/
+                // Gmail = tắt), không mặc định bật mù như trước.
+                if (prefs.contains(key)) prefs.getBoolean(key, true) else masterDefaultOn(id)
             } catch (_: Throwable) { null }
         }
     }
@@ -517,7 +528,7 @@ private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
             startAction = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
             endActions = {
                 Column(horizontalAlignment = Alignment.End) {
-                    CouiSwitch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
+                    CouiSwitch(checked = masterOn ?: masterDefaultOn(m.id), onCheckedChange = onMasterChange,
                         enabled = masterOn != null)
                     TagView(text = status, colors = TagViewDefaults.tagViewColors(
                         containerColor = COUITheme.colorScheme.fillSolid,
@@ -538,7 +549,7 @@ private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
             leadingContent = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
             trailingContent = {
                 Column(horizontalAlignment = Alignment.End) {
-                    CouiSwitch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
+                    CouiSwitch(checked = masterOn ?: masterDefaultOn(m.id), onCheckedChange = onMasterChange,
                         enabled = masterOn != null)
                     M3Text(status, fontSize = 12.sp, color = subColor())
                 }
@@ -993,7 +1004,13 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
         else -> listOf(ToggleItem(GmailModule.KEY_ENABLED, "Ẩn quảng cáo tài trợ",
             "Xóa dòng quảng cáo tài trợ trong tab Quảng cáo/Mạng xã hội của Gmail, không để lại khoảng trống. Đổi xong khởi động lại Gmail."))
     }
-    fun defaultFor(key: String) = if (id == "messenger") MessengerConfig.defaultFor(key) else true
+    // v1.4.1: Photos/Gmail mặc định TẮT khi key chưa có (khớp module);
+    // Messenger giữ defaultFor riêng, các module khác giữ BẬT.
+    fun defaultFor(key: String) = when (id) {
+        "messenger" -> MessengerConfig.defaultFor(key)
+        "photos", "gmail" -> false
+        else -> true
+    }
     DisposableEffect(id, state.service) {
         val svc = state.service
         if (svc != null) {
@@ -1020,6 +1037,11 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
         } catch (_: Throwable) { false }
         if (saved) {
             values = values + (item.key to v)
+            // v1.4.1: tắt công tắc tổng Photos ở màn chi tiết cũng xóa báo
+            // cáo chẩn đoán cũ (đường này không qua onMasterChange).
+            if (id == "photos" && item.key == PhotosModule.KEY_ENABLED && !v) {
+                clearPhotosDiagnostics(ctx)
+            }
         } else {
             Toast.makeText(ctx,
                 "Chưa lưu được thay đổi \"${item.title}\" — kiểm tra kết nối LSPosed rồi thử lại",
@@ -1082,7 +1104,12 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
         }
         item {
             val footer = when (id) {
-                "messenger" -> messengerCounters(ctx)
+                // v1.4.1: cờ tổng tắt thì module không report gì nữa, số liệu
+                // dưới đây là từ lần chạy trước — ghi rõ để khỏi tưởng vẫn hook.
+                "messenger" -> (if (values[items.first().key]
+                    ?: defaultFor(items.first().key)) ""
+                    else "Đã tắt — số liệu dưới đây là từ lần chạy trước.\n") +
+                    messengerCounters(ctx)
                 "photos" -> "Dựa trên PixelMask (kinginu, MIT). Google quyết định quyền lợi phía máy chủ nên sao lưu không giới hạn có thể bị chấm dứt bất cứ lúc nào. Vào ảnh đại diện → Cài đặt Photos → Sao lưu: phải hiện dòng Pixel này sao lưu không giới hạn miễn phí. Chưa hiện thì xóa bộ nhớ đệm Google Photos rồi mở lại.\n\n" + photosDiag(ctx)
                 else -> "Dựa trên Gmail Hide Ads (MrxSiN, GPL-3.0). Gmail chỉ đưa quảng cáo vào tab Quảng cáo/Mạng xã hội và không thường xuyên; tắt tab Quảng cáo trong Gmail thì không còn quảng cáo để xóa."
             }
@@ -1131,6 +1158,13 @@ private fun messengerCounters(ctx: Context): String {
         "\nMenu đoạn chat đã hiện: ${prefs.getInt("chatMenuShown", 0)}" +
         " · Đã xem được gửi (ngoại lệ): ${prefs.getInt("readsAllowed", 0)}" +
         " · Gửi đã xem thủ công: ${prefs.getInt("manualSeen", 0)}"
+}
+
+/** v1.4.1: xóa báo cáo chẩn đoán Photos cũ (prefs diagnostics_photos). */
+private fun clearPhotosDiagnostics(ctx: Context) {
+    try {
+        ctx.getSharedPreferences(PhotosDiagnosticsProvider.PREFS, 0).edit().clear().apply()
+    } catch (_: Throwable) {}
 }
 
 private fun photosDiag(ctx: Context): String {
