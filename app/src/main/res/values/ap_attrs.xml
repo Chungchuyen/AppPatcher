@@ -5,7 +5,10 @@
          thư viện đó nên app tự khai báo để theme (styles.xml, ap_themes.xml)
          và code (R.attr.*, vd ReactionEmojiDialog đọc colorPrimaryContainer)
          vẫn dùng được với đúng tên cũ. colorPrimary / colorControlActivated /
-         alertDialogTheme là của AppCompat nên không khai báo lại ở đây. -->
+         alertDialogTheme là của AppCompat nên không khai báo lại ở đây.
+         Lưu ý: attr của AppCompat không nằm trong R.attr của app — code Java
+         muốn đọc chúng phải dùng androidx.appcompat.R.attr.* (vd
+         ReactionEmojiDialog đọc colorPrimary), không dùng R.attr.*. -->
     <attr name="colorOnPrimary" format="color" />
     <attr name="colorPrimaryContainer" format="color" />
     <attr name="colorOnPrimaryContainer" format="color" />

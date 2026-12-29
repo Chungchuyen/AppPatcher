@@ -326,7 +326,10 @@ final class ReactionEmojiDialog {
                              ReactionEmojiGrid.Metrics metrics, Selection selection,
                              AlertDialog dialog) {
         Drawable.ConstantState cellState = cellBackgroundState(themed);
-        Integer labelColor = themeColorOrNull(themed, R.attr.colorPrimary);
+        // colorPrimary là attr của AppCompat, không có trong R.attr của app
+        // (xem ap_attrs.xml) — phải đọc qua R của AppCompat, như
+        // cellBackgroundState() dùng selectableItemBackgroundBorderless.
+        Integer labelColor = themeColorOrNull(themed, androidx.appcompat.R.attr.colorPrimary);
 
         for (ReactionEmojiCatalog.Category category : categories) {
             if (!category.title.isEmpty()) {

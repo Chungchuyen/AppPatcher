@@ -130,7 +130,10 @@ final class ZpUiTheme {
             // Như màn hình chi tiết module của shell: tên module + nút quay lại
             // mang màu nổi bật.
             toolbar.setTitleTextColor(accent);
-            toolbar.setNavigationIconTint(accent);
+            // Không tô màu icon điều hướng ở đây: toolbar này không bao giờ có
+            // icon điều hướng (không bật home-as-up, không setNavigationIcon),
+            // nên setNavigationIconTint của MaterialToolbar trước đây cũng là
+            // no-op; AppCompat Toolbar không có phương thức đó.
         }
         View applyBar = activity.findViewById(R.id.zp_apply_bar);
         if (applyBar != null) applyBar.setBackgroundColor(chromeSurface);

@@ -250,7 +250,8 @@ final class InAppSettingsHost {
         toolbar = new Toolbar(themedContext);
         toolbar.setBackgroundColor(color(R.color.zp_row_surface));
         toolbar.setTitleTextColor(color(R.color.zp_on_surface));
-        toolbar.setNavigationIconTint(color(R.color.zp_on_surface));
+        // Không cần setNavigationIconTint: icon điều hướng chỉ được set sau ở
+        // renderCurrentPage() và đã tô sẵn đúng màu này trong tintedNavDrawable().
         toolbar.setLayoutParams(new LinearLayout.LayoutParams(MATCH, actionBarHeight()));
         toolbar.setNavigationOnClickListener(v -> navigateBackOrDismiss());
         appBar.addView(toolbar);
