@@ -14,6 +14,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
+import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceScreen;
 import androidx.core.content.ContextCompat;
 
@@ -105,6 +106,10 @@ public final class SectionActivity {
         private Map<String, SelfCheckData.Row> selfCheckRows = new HashMap<>();
         private final Map<String, ZpSwitchPreference> switches = new HashMap<>();
         private final Map<ZpRowPreference, String[]> pageStatuses = new HashMap<>();
+        // v1.3.9: trạng thái bật/tắt riêng của từng hàng trước khi cổng tổng
+        // xám chúng — để bật tổng lại thì khôi phục đúng như cũ (vd hàng yêu
+        // cầu chưa đủ điều kiện vốn đã tắt, không bật oan theo).
+        private final Map<String, Boolean> gateSavedEnabled = new HashMap<>();
         private ZpRowPreference developerRuntimeStatus;
         private ZpRowPreference developerRootAccess;
         private ZpRowPreference developerRuntimeEnvironment;
@@ -199,6 +204,7 @@ public final class SectionActivity {
             refreshRecordingCount();
             refreshDeveloperRuntimeStatus();
             refreshDeveloperEnvironment();
+            refreshMasterGate();
         }
 
         private void buildScreen() {
@@ -267,6 +273,55 @@ public final class SectionActivity {
                         SettingsStore.getInt(target, Tweaks.KEY_TRANSLATE_TARGET_LANG), java.util.Locale.getDefault());
                 translateOutgoingLang.setEntries(entries);
                 translateOutgoingLang.setSummaryProvider(androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
+            }
+        }
+
+        /**
+         * v1.3.9: công tắc tổng tắt thì mọi hàng trong màn này xám + không bấm
+         * được, chỉ công tắc tổng còn bấm được. Chạy cuối onResume (sau các
+         * refresh riêng của từng hàng) và ngay khi gạt công tắc tổng.
+         */
+        private void refreshMasterGate() {
+            PreferenceScreen screen = getPreferenceScreen();
+            if (screen == null) return;
+            boolean masterOn = TweakStore.isEnabled(targetContext(), Tweaks.KEY_MODULE_ENABLED);
+            applyGateRecursive(screen, masterOn);
+            if (masterOn) {
+                // Bật lại: áp lại luật riêng của từng hàng (phản ứng/dịch).
+                refreshReactionControls();
+                refreshTranslationControls();
+            }
+        }
+
+        private void applyGateRecursive(PreferenceGroup group, boolean masterOn) {
+            for (int i = 0; i < group.getPreferenceCount(); i++) {
+                Preference preference = group.getPreference(i);
+                String key = preference.getKey();
+                if (Tweaks.KEY_MODULE_ENABLED.equals(key)) {
+                    preference.setEnabled(true);
+                } else if (!masterOn) {
+                    // Lưu trạng thái riêng trước khi xám để bật lại đúng như cũ.
+                    if (key != null && !gateSavedEnabled.containsKey(key)) {
+                        gateSavedEnabled.put(key, preference.isEnabled());
+                    }
+                    if (!(preference instanceof PreferenceCategory)) {
+                        preference.setEnabled(false);
+                    }
+                } else if (key == null) {
+                    // Hàng không có khoá (trạng thái/trang trí) không có luật
+                    // riêng — bật lại thẳng.
+                    if (!(preference instanceof PreferenceCategory)) {
+                        preference.setEnabled(true);
+                    }
+                } else {
+                    Boolean saved = gateSavedEnabled.remove(key);
+                    if (saved != null && !(preference instanceof PreferenceCategory)) {
+                        preference.setEnabled(saved);
+                    }
+                }
+                if (preference instanceof PreferenceGroup) {
+                    applyGateRecursive((PreferenceGroup) preference, masterOn);
+                }
             }
         }
 
@@ -600,6 +655,7 @@ public final class SectionActivity {
                 }
                 if (!SettingsStore.confirmSaved(target,
                         TweakStore.setEnabled(target, item.key(), enabled))) return false;
+                if (Tweaks.KEY_MODULE_ENABLED.equals(item.key())) refreshMasterGate();
                 if (other != null) refreshReactionControls();
                 if (telemetryMaster != null && item.key().startsWith("telemetry.")) {
                     telemetryMaster.setChecked(allTelemetryDisabled(target));

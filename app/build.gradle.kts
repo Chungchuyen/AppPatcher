@@ -38,8 +38,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.3.8"
+        versionCode = 39
+        versionName = "1.3.9"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false

@@ -88,6 +88,8 @@ interface SettingsModel {
     val moduleState: ModuleState
     val frameworkDetail: String?
     val bound: Boolean
+    /** v1.3.9: công tắc tổng Facebook có đang bật không. */
+    val masterOn: Boolean
     val changed: Boolean
     val keywords: String
     val contributors: List<Pair<Contributor, ImageBitmap?>>
@@ -341,6 +343,11 @@ private fun SettingsScaffold(
     }
 }
 
+/** v1.3.9: công tắc tổng tắt thì mọi toggle khác xám + không bấm được, chỉ
+ *  công tắc tổng còn bấm được. */
+private fun toggleEnabled(model: SettingsModel, spec: ToggleSpec): Boolean =
+    model.bound && (spec.key == Settings.MODULE_ENABLED || model.masterOn)
+
 private fun summaryFor(model: SettingsModel, section: ToggleSection): String {
     if (section.toggles.isEmpty()) return when (section.extra) {
         SectionExtra.SESSION -> "Sao lưu và khôi phục đăng nhập"
@@ -412,7 +419,7 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
                     {
                         SwitchRow(
                             TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
-                            checked = model.isOn(spec), enabled = model.bound,
+                            checked = model.isOn(spec), enabled = toggleEnabled(model, spec),
                         ) { model.setOn(spec, it) }
                     }
                 })
@@ -424,7 +431,7 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
                 rows += {
                     SwitchRow(
                         TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
-                        checked = model.isOn(spec), enabled = model.bound,
+                        checked = model.isOn(spec), enabled = toggleEnabled(model, spec),
                     ) { model.setOn(spec, it) }
                 }
                 // The keyword list belongs to its switch: right under it, and only while it is on.
@@ -442,7 +449,7 @@ private fun SectionScreen(model: SettingsModel, title: String, back: () -> Unit)
                             OutlinedTextField(
                                 value = model.keywords,
                                 onValueChange = model::updateKeywords,
-                                enabled = model.bound,
+                                enabled = model.bound && model.masterOn,
                                 label = { Text("Từ khoá") },
                                 placeholder = { Text("tặng quà, crypto, theo dõi mình tại") },
                                 maxLines = 3,
@@ -546,7 +553,7 @@ private fun DiagnosticsScreen(model: SettingsModel, back: () -> Unit) {
                 {
                     SwitchRow(
                         TOGGLE_ICONS[spec.key], spec.title, spec.subtitle,
-                        checked = model.isOn(spec), enabled = model.bound,
+                        checked = model.isOn(spec), enabled = toggleEnabled(model, spec),
                     ) { model.setOn(spec, it) }
                 }
             })

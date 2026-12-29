@@ -90,6 +90,10 @@ class MainActivity : ComponentActivity(), SettingsModel {
 
     private val values = mutableStateMapOf<String, Boolean>()
 
+    /** v1.3.9: công tắc tổng có đang bật không — đọc từ map values (state) nên
+     *  màn hình recompose ngay khi gạt công tắc tổng. */
+    override val masterOn: Boolean get() = values[Settings.MODULE_ENABLED] ?: true
+
     override val reportLoading: Boolean get() = ui.report != null
 
     /**
@@ -156,13 +160,23 @@ class MainActivity : ComponentActivity(), SettingsModel {
     private fun onServiceReady(detail: String?) {
         if (bound) return
         // Load the real stored state, then unlock the switches.
-        for (spec in TOGGLE_SECTIONS.flatMap { it.toggles } + DEBUG_TOGGLES) {
-            values[spec.key] = prefs?.getBoolean(spec.key, spec.default) ?: spec.default
-        }
-        keywords = prefs?.getString(Settings.FEED_KEYWORDS, "") ?: ""
+        reloadValues()
         frameworkDetail = detail
         moduleState = ModuleState.ACTIVE
         bound = true
+    }
+
+    /**
+     * v1.3.9: đọc lại toàn bộ toggle từ remote prefs mỗi lần mở/quay lại màn
+     * này — công tắc tổng gạt ngoài màn chính phải thấy xám ngay, không đợi
+     * mở lại activity.
+     */
+    private fun reloadValues() {
+        val p = prefs ?: return
+        for (spec in TOGGLE_SECTIONS.flatMap { it.toggles } + DEBUG_TOGGLES) {
+            values[spec.key] = p.getBoolean(spec.key, spec.default)
+        }
+        keywords = p.getString(Settings.FEED_KEYWORDS, "") ?: ""
     }
 
     // ----------------------------------------------------------- actions --
@@ -326,6 +340,7 @@ class MainActivity : ComponentActivity(), SettingsModel {
 
     override fun onResume() {
         super.onResume()
+        reloadValues()
         ui.refresh()
         ui.onRestartReady = ::handleRestartResult
         handleRestartResult()

@@ -46,9 +46,11 @@ import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,9 +67,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.apppatcher.module.MessengerDiagnosticsProvider
 import com.apppatcher.module.PhotosDiagnosticsProvider
 import com.apppatcher.module.XposedServiceHub
+import com.ez.zalopatch.SettingsStore
+import com.ez.zalopatch.Tweaks
 import com.kinginu.pixelmask.PhotosModule
 import io.github.libxposed.service.XposedService
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -94,6 +100,7 @@ import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import my.MrxSiN.gmailhideads.GmailModule
+import tn.loukious.facebookappadsremover.core.Settings as FbSettings
 import ymg.pwcca.facebookgoodies.MessengerConfig
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -215,6 +222,61 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
     val ctx = LocalContext.current
     val state = rememberServiceState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // v1.3.9: công tắc tổng từng module trên màn chính. null = chưa đọc được cờ
+    // (không đoán là tắt): công tắc xám, trạng thái giữ như cũ.
+    val masterStates = remember { mutableStateMapOf<String, Boolean>() }
+    fun loadMasterStates() {
+        for (m in MODULES) {
+            if (m.id == "tiktok") {
+                // Đọc file TikTok bằng root: chạy nền, có kết quả mới đổi trạng thái.
+                Thread {
+                    val v = readTikTokMaster(ctx)
+                    (ctx as? ComponentActivity)?.runOnUiThread {
+                        if (v != null) masterStates[m.id] = v else masterStates.remove(m.id)
+                    }
+                }.start()
+            } else {
+                val v = readMasterFlag(ctx, state, m.id)
+                if (v != null) masterStates[m.id] = v else masterStates.remove(m.id)
+            }
+        }
+    }
+    // Đọc lại khi service đổi (mới kết nối LSPosed) và mỗi lần quay về màn
+    // chính (gạt công tắc trong màn module rồi quay ra phải thấy ngay).
+    LaunchedEffect(state.service) { loadMasterStates() }
+    DisposableEffect(ctx) {
+        val owner = ctx as? androidx.lifecycle.LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) loadMasterStates()
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+    fun onMasterChange(m: ModuleInfo, value: Boolean) {
+        fun done(ok: Boolean) {
+            (ctx as? ComponentActivity)?.runOnUiThread {
+                if (ok) {
+                    // Đổi trạng thái công tắc ngay, không cần thoát màn chính mở lại.
+                    masterStates[m.id] = value
+                    Toast.makeText(ctx,
+                        (if (value) "Đã bật" else "Đã tắt") + " module ${m.name}" +
+                            " — buộc dừng ${m.name} rồi mở lại mới áp dụng",
+                        Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(ctx,
+                        "Chưa lưu được thay đổi cho ${m.name} — kiểm tra kết nối LSPosed rồi thử lại",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        // Zalo/TikTok ghi file local/root: chạy nền, chỉ đổi trạng thái khi
+        // ghi xong. Remote prefs (4 module còn lại): commit() đồng bộ như
+        // màn chi tiết module. Không tự buộc dừng app đích — có thể đang dùng.
+        when (m.id) {
+            "zalo", "tiktok" -> Thread { done(writeMasterFlag(ctx, state, m.id, value)) }.start()
+            else -> done(writeMasterFlag(ctx, state, m.id, value))
+        }
+    }
     // Giữ vị trí cuộn từng tab khi vuốt qua lại, không load lại giật.
     val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val settingsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -257,7 +319,8 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
             when {
                 detail != null -> ModuleDetail(detail!!, state) { detail = null }
                 tab == 1 -> SettingsTab(snap, settingsListState, onUiPref)
-                else -> HomeTab(state, homeListState, showStatus = true) { m ->
+                else -> HomeTab(state, homeListState, showStatus = true,
+                    masterStates = masterStates, onMasterChange = ::onMasterChange) { m ->
                     if (m.activity != null) {
                         ctx.startActivity(Intent().setClassName(ctx, m.activity))
                     } else detail = m.id
@@ -271,7 +334,11 @@ private fun installed(ctx: Context, pkg: String): Boolean = try {
     ctx.packageManager.getPackageInfo(pkg, 0); true
 } catch (_: Throwable) { false }
 
-private fun moduleStatus(ctx: Context, state: ServiceState, m: ModuleInfo): String {
+private fun moduleStatus(ctx: Context, state: ServiceState, m: ModuleInfo, masterOn: Boolean?): String {
+    // v1.3.9: công tắc tổng tắt thì trạng thái là "Đã tắt", kiểm tra trước mọi
+    // trạng thái khác. masterOn == null = chưa đọc được cờ — giữ trạng thái cũ,
+    // không đoán là tắt.
+    if (masterOn == false) return "Đã tắt"
     val pkgs = m.packages.filter { installed(ctx, it) }
     if (pkgs.isEmpty()) return "Chưa cài"
     if (state.service == null) return "Chưa kết nối LSPosed"
@@ -279,6 +346,117 @@ private fun moduleStatus(ctx: Context, state: ServiceState, m: ModuleInfo): Stri
     if (state.running.any { r -> pkgs.any { r == it || r.startsWith("$it:") } }) return "Đang chạy"
     return "Đã tick phạm vi"
 }
+
+/**
+ * Công tắc tổng từng module (v1.3.9): đọc/ghi đúng chỗ module đó đọc, không
+ * chế kênh riêng — shell chỉ là mặt tiền thứ hai của cùng một cờ.
+ * - Zalo: SettingsStore (SharedPreferences của chính AppPatcher).
+ * - Facebook/Messenger/Photos/Gmail: remote prefs qua LSPosed service
+ *   (cùng cơ chế màn chi tiết module đã dùng từ trước).
+ * - TikTok: file shared_prefs trong thư mục dữ liệu của TikTok — AppPatcher
+ *   không đọc được trực tiếp (MODE_PRIVATE, khác uid) nên đọc/ghi bằng root.
+ */
+private fun masterGroupAndKey(id: String): Pair<String, String>? = when (id) {
+    "facebook" -> FbSettings.NAME to FbSettings.MODULE_ENABLED
+    "messenger" -> MessengerConfig.GROUP to "messenger_enabled"
+    "photos" -> PhotosModule.GROUP to PhotosModule.KEY_ENABLED
+    "gmail" -> GmailModule.GROUP to GmailModule.KEY_ENABLED
+    else -> null
+}
+
+/** null = không đọc được cờ (chưa kết nối LSPosed, hoặc root lỗi). */
+private fun readMasterFlag(ctx: Context, state: ServiceState, id: String): Boolean? {
+    return when (id) {
+        "zalo" -> try {
+            SettingsStore.getBoolean(ctx, Tweaks.KEY_MODULE_ENABLED)
+        } catch (_: Throwable) { null }
+        "tiktok" -> readTikTokMaster(ctx)
+        else -> {
+            val (group, key) = masterGroupAndKey(id) ?: return null
+            val svc = state.service ?: return null
+            try {
+                svc.getRemotePreferences(group).getBoolean(key, true)
+            } catch (_: Throwable) { null }
+        }
+    }
+}
+
+private fun writeMasterFlag(ctx: Context, state: ServiceState, id: String, value: Boolean): Boolean {
+    return when (id) {
+        "zalo" -> try {
+            SettingsStore.putBoolean(ctx, Tweaks.KEY_MODULE_ENABLED, value)
+        } catch (_: Throwable) { false }
+        "tiktok" -> writeTikTokMaster(ctx, value)
+        else -> {
+            val (group, key) = masterGroupAndKey(id) ?: return false
+            try {
+                state.service?.getRemotePreferences(group)?.edit()
+                    ?.putBoolean(key, value)?.commit() == true
+            } catch (_: Throwable) { false }
+        }
+    }
+}
+
+private val TIKTOK_PACKAGES = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+private const val TIKTOK_PREFS_FILE = "tiktokpatchxposed.xml"
+private const val TIKTOK_MASTER_KEY = "module_enabled"
+
+/** Chạy một lệnh root, trả stdout; null khi su lỗi hoặc lệnh thoát khác 0. */
+private fun runSu(command: String): String? {
+    return try {
+        val process = ProcessBuilder("su", "-c", command)
+            .redirectErrorStream(true).start()
+        val out = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() == 0) out else null
+    } catch (_: Throwable) { null }
+}
+
+/**
+ * Đọc cờ tổng TikTok. File chưa có = BẬT (mặc định, module chưa từng lưu).
+ * Đọc gói TikTok đầu tiên đã cài; ghi thì ghi cho mọi gói đã cài.
+ */
+private fun readTikTokMaster(ctx: Context): Boolean? {
+    if (runSu("echo ap_ok")?.trim() != "ap_ok") return null
+    for (pkg in TIKTOK_PACKAGES) {
+        if (!installed(ctx, pkg)) continue
+        val file = "/data/data/$pkg/shared_prefs/$TIKTOK_PREFS_FILE"
+        val out = runSu("cat \"$file\" 2>/dev/null || echo __AP_NO_FILE__") ?: return null
+        if ("__AP_NO_FILE__" in out) return true
+        val match = Regex("<boolean name=\"$TIKTOK_MASTER_KEY\" value=\"(true|false)\"").find(out)
+        return match?.groupValues?.getOrNull(1)?.toBoolean() ?: true
+    }
+    return null
+}
+
+private fun writeTikTokMaster(ctx: Context, value: Boolean): Boolean {
+    if (runSu("echo ap_ok")?.trim() != "ap_ok") return false
+    val v = if (value) "true" else "false"
+    var wrote = false
+    for (pkg in TIKTOK_PACKAGES) {
+        if (!installed(ctx, pkg)) continue
+        val file = "/data/data/$pkg/shared_prefs/$TIKTOK_PREFS_FILE"
+        // 1. File đã có + có khoá: sửa đúng giá trị tại chỗ (giữ các khoá khác).
+        // 2. File đã có, chưa có khoá: chèn trước </map>.
+        // 3. File chưa có: tạo mới rồi chown/chmod/restorecon theo đúng app.
+        val command = "f=\"$file\"; " +
+            "if [ -f \"\$f\" ]; then " +
+            "if grep -q 'name=\"$TIKTOK_MASTER_KEY\"' \"\$f\"; then " +
+            "sed -i 's|name=\"$TIKTOK_MASTER_KEY\" value=\"[a-z]*\"|name=\"$TIKTOK_MASTER_KEY\" value=\"$v\"|' \"\$f\"; " +
+            "else sed -i 's|</map>|    <boolean name=\"$TIKTOK_MASTER_KEY\" value=\"$v\" /></map>|' \"\$f\"; fi; " +
+            "else mkdir -p \"/data/data/$pkg/shared_prefs\"; " +
+            "printf '%s\\n' '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>' '<map>' " +
+            "'    <boolean name=\"$TIKTOK_MASTER_KEY\" value=\"$v\" />' '</map>' > \"\$f\"; " +
+            "uid=\$(stat -c %u \"/data/data/$pkg\"); chown \$uid:\$uid \"\$f\"; chmod 660 \"\$f\"; " +
+            "restorecon \"\$f\" 2>/dev/null || true; " +
+            "fi"
+        if (runSu(command) == null) return false
+        wrote = true
+    }
+    if (!wrote) return false
+    // Đọc lại để chắc chắn đã ghi đúng (tương đương commit() trả về).
+    return readTikTokMaster(ctx) == value
+}
+
 
 @Composable
 private fun ScreenTitle(text: String, accentName: Boolean = false) {
@@ -309,17 +487,24 @@ private fun GroupCard(title: String?, content: @Composable () -> Unit) {
     }
 }
 
-/** Hàng module: icon và tên app cùng màu nổi bật của chủ đề. */
+/** Hàng module: icon và tên app cùng màu nổi bật của chủ đề. v1.3.9: công tắc
+ *  tổng đặt ngay trên thẻ trạng thái; bấm công tắc chỉ bật/tắt, không mở màn
+ *  module (switch là clickable riêng nên không kích hoạt onClick của hàng). */
 @Composable
-private fun ModuleRow(m: ModuleInfo, status: String, onClick: () -> Unit) {
+private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
+                      onMasterChange: (Boolean) -> Unit, onClick: () -> Unit) {
     val accent = LocalAccent.current
     if (LocalUiStyle.current.isCouiLike) {
         BasicComponent(
             startAction = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
             endActions = {
-                TagView(text = status, colors = TagViewDefaults.tagViewColors(
-                    containerColor = COUITheme.colorScheme.fillSolid,
-                    contentColor = COUITheme.colorScheme.labelPrimary))
+                Column(horizontalAlignment = Alignment.End) {
+                    M3Switch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
+                        enabled = masterOn != null)
+                    TagView(text = status, colors = TagViewDefaults.tagViewColors(
+                        containerColor = COUITheme.colorScheme.fillSolid,
+                        contentColor = COUITheme.colorScheme.labelPrimary))
+                }
             },
             onClick = onClick,
         ) {
@@ -331,15 +516,25 @@ private fun ModuleRow(m: ModuleInfo, status: String, onClick: () -> Unit) {
     } else {
         ListItem(
             headlineContent = { M3Text(m.name, fontWeight = FontWeight.SemiBold, color = accent) },
-            supportingContent = { M3Text("${m.desc}\n$status") },
+            supportingContent = { M3Text(m.desc) },
             leadingContent = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
+            trailingContent = {
+                Column(horizontalAlignment = Alignment.End) {
+                    M3Switch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
+                        enabled = masterOn != null)
+                    M3Text(status, fontSize = 12.sp, color = subColor())
+                }
+            },
             modifier = Modifier.clickable { onClick() },
         )
     }
 }
 
 @Composable
-private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: Boolean, onOpen: (ModuleInfo) -> Unit) {
+private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: Boolean,
+                    masterStates: Map<String, Boolean>,
+                    onMasterChange: (ModuleInfo, Boolean) -> Unit,
+                    onOpen: (ModuleInfo) -> Unit) {
     val ctx = LocalContext.current
     val accent = LocalAccent.current
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -404,11 +599,19 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
                 if (LocalUiStyle.current.isCouiLike) {
                     CardListGroup {
                         MODULES.forEach { m ->
-                            item(key = m.id) { ModuleRow(m, moduleStatus(ctx, state, m)) { onOpen(m) } }
+                            item(key = m.id) {
+                                ModuleRow(m, moduleStatus(ctx, state, m, masterStates[m.id]),
+                                    masterStates[m.id], { v -> onMasterChange(m, v) }) { onOpen(m) }
+                            }
                         }
                     }
                 } else {
-                    Column { MODULES.forEach { m -> ModuleRow(m, moduleStatus(ctx, state, m)) { onOpen(m) } } }
+                    Column {
+                        MODULES.forEach { m ->
+                            ModuleRow(m, moduleStatus(ctx, state, m, masterStates[m.id]),
+                                masterStates[m.id], { v -> onMasterChange(m, v) }) { onOpen(m) }
+                        }
+                    }
                 }
             }
         }
@@ -828,6 +1031,11 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
             }
         }
         item {
+            // v1.3.9: công tắc tổng tắt thì mọi hàng khác xám + không bấm được,
+            // chỉ công tắc tổng còn bấm được. Photos/Gmail chỉ có đúng 1 hàng
+            // là công tắc tổng nên không đổi gì thêm.
+            val masterKey = items.first().key
+            val masterOn = values[masterKey] ?: defaultFor(masterKey)
             GroupCard(if (id == "messenger") "Quyền riêng tư và giao diện" else "Tính năng") {
                 if (LocalUiStyle.current.isCouiLike) {
                     CardListGroup {
@@ -835,7 +1043,7 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
                             item(key = item.key) {
                                 SwitchRow(item.title, item.desc,
                                     values[item.key] ?: defaultFor(item.key),
-                                    state.service != null) { v ->
+                                    state.service != null && (item.key == masterKey || masterOn)) { v ->
                                     onToggle(item, v)
                                 }
                             }
@@ -846,7 +1054,7 @@ private fun ModuleDetail(id: String, state: ServiceState, onBack: () -> Unit) {
                         items.forEach { item ->
                             SwitchRow(item.title, item.desc,
                                 values[item.key] ?: defaultFor(item.key),
-                                state.service != null) { v ->
+                                state.service != null && (item.key == masterKey || masterOn)) { v ->
                                 onToggle(item, v)
                             }
                         }

@@ -182,6 +182,16 @@ public final class ModSettingsActivity extends Activity {
         super.onStop();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // v1.3.9: cờ tổng có thể bị gạt ngoài màn chính (shell) khi TikTok đang
+        // chạy — đọc lại từ đĩa rồi xám đúng ngay, không đợi mở lại màn này.
+        Prefs.reloadMaster(getApplicationContext());
+        runPageSyncs();
+        refreshMasterGate();
+    }
+
     /** Used when TikTok has not opted into predictive back; otherwise {@link #syncBackCallback()} applies. */
     @Override
     @SuppressWarnings("deprecation")
@@ -1154,6 +1164,8 @@ public final class ModSettingsActivity extends Activity {
         value.setHorizontallyScrolling(false);
         value.setMaxWidth(Math.min(dp(154), getResources().getDisplayMetrics().widthPixels / 3));
         ((View) value.getParent()).setTag(S.DOUBLE_TAP_ACTION);
+        // v1.3.9: hàng chọn hành động chạm đúp cũng xám khi tổng tắt.
+        registerGatedRow((View) value.getParent());
         return value;
     }
 
@@ -1213,6 +1225,8 @@ public final class ModSettingsActivity extends Activity {
         remove.setOnClickListener(Safe.click("count reposts", view -> {
             if (sheet == null && pages.peek() == page.root) openSheet(purgeSheet());
         }));
+        // v1.3.9: hàng xoá bài đăng lại cũng xám khi tổng tắt.
+        registerGatedRow(remove);
     }
 
     private View categoryPage(Category category) {
@@ -1254,6 +1268,9 @@ public final class ModSettingsActivity extends Activity {
 
     /** Rows that refine a switch: shown under it, and only while it is on. */
     private void extras(LinearLayout card, String key, List<Runnable> syncs) {
+        // v1.3.9: ghi lại số hàng đã có để cuối hàm đăng ký đúng các hàng
+        // phụ vừa thêm (hàng chọn giá trị + công tắc con) vào gate tổng.
+        int before = card.getChildCount();
         if (Prefs.BURN_IN.equals(key)) {
             View dim = toggle(card, S.BURN_IN_DIM, S.BURN_IN_DIM_DESC, Prefs.BURN_IN_DIM);
             subOption(dim);
@@ -1317,6 +1334,11 @@ public final class ModSettingsActivity extends Activity {
                 row.setVisibility(Prefs.on(Prefs.OLD_VIDEOS) ? View.VISIBLE : View.GONE);
             });
         }
+        // v1.3.9: đăng ký các hàng phụ vừa thêm vào gate tổng (hàng công tắc
+        // con toggle() đã tự đăng ký; registerGatedRow bỏ qua trùng).
+        for (int index = before; index < card.getChildCount(); index++) {
+            registerGatedRow(card.getChildAt(index));
+        }
     }
 
     /** A slider for the opacity of buttons and captions over videos. */
@@ -1352,6 +1374,8 @@ public final class ModSettingsActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(8);
         row.addView(slider, params);
+        // v1.3.9: thanh trượt độ mờ cũng xám khi tổng tắt.
+        registerGatedRow(row);
         page.footer(I18n.get(S.OVERLAY_OPACITY_DESC));
     }
 
@@ -2092,6 +2116,38 @@ public final class ModSettingsActivity extends Activity {
         }
     }
 
+    // v1.3.9: các hàng cài đặt xám khi công tắc tổng tắt. toggle() là điểm
+    // chung của mọi hàng công tắc; các hàng chọn giá trị đăng ký riêng ở chỗ
+    // tạo chúng (extras/doubleTapRow/accountActions/opacityRow/buildRegion).
+    private final java.util.List<View> gatedRows = new ArrayList<>();
+
+    private void registerGatedRow(View row) {
+        if (row == null || gatedRows.contains(row)) return;
+        gatedRows.add(row);
+        applyMasterGateToRow(row, Prefs.on(Prefs.MODULE_ENABLED));
+    }
+
+    private void applyMasterGateToRow(View row, boolean on) {
+        row.animate().alpha(on ? 1f : 0.35f).setDuration(motion() ? 180 : 0).start();
+        enable(row, on);
+    }
+
+    private void refreshMasterGate() {
+        boolean on = Prefs.on(Prefs.MODULE_ENABLED);
+        java.util.Iterator<View> it = gatedRows.iterator();
+        while (it.hasNext()) {
+            View row = it.next();
+            if (row == null || !row.isAttachedToWindow()) { it.remove(); continue; }
+            applyMasterGateToRow(row, on);
+        }
+    }
+
+    private void runPageSyncs() {
+        for (View page : pages) {
+            if (page.getTag() instanceof Runnable) ((Runnable) page.getTag()).run();
+        }
+    }
+
     /** A wheel of 0..max shown as two digits, in the page's colors. */
     private android.widget.NumberPicker wheel(int max, int value) {
         android.widget.NumberPicker picker = new android.widget.NumberPicker(this);
@@ -2654,11 +2710,14 @@ public final class ModSettingsActivity extends Activity {
     private void buildRegion(Page page, LinearLayout card) {
         TextView regionValue = navigation(card, I18n.get(S.REGION), regionLabel(),
                 view -> push(regionPage(), true));
+        // v1.3.9: hai hàng chọn vùng cũng xám khi tổng tắt.
+        registerGatedRow((View) regionValue.getParent());
         View languageRow = toggle(card, S.REGION_LANGUAGE, S.REGION_LANGUAGE_DESC, Prefs.REGION_LANGUAGE);
         View ownRow = toggle(card, S.FEED_REGION_OWN, S.FEED_REGION_OWN_DESC, Prefs.FEED_REGION_OWN);
         TextView feedValue = navigation(card, I18n.get(S.FEED_REGION), feedRegionLabel(),
                 view -> push(regionPage(S.FEED_REGION, Prefs.text(Prefs.FEED_REGION), false,
                         iso -> Prefs.setText(Prefs.FEED_REGION, iso)), true));
+        registerGatedRow((View) feedValue.getParent());
         View feedRow = (View) feedValue.getParent();
         page.footer(I18n.get(S.REGION_DESC));
         regionValue.setCompoundDrawablePadding(dp(8));
@@ -2959,6 +3018,9 @@ public final class ModSettingsActivity extends Activity {
         texts.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         // The switch reacts the moment the finger lands, not when it lifts.
         row.setOnTouchListener((view, event) -> {
+            // v1.3.9: hàng xám rồi vẫn nhận touch — chặn hiệu ứng nhấn tại đây
+            // (click thì View đã chặn vì setEnabled(false)).
+            if (!view.isEnabled()) return false;
             switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     toggle.press(true);
@@ -2994,6 +3056,8 @@ public final class ModSettingsActivity extends Activity {
                 info.setChecked(toggle.checked());
             }
         });
+        // v1.3.9: mọi hàng công tắc (trừ chính công tắc tổng) đều xám khi tắt.
+        if (!Prefs.MODULE_ENABLED.equals(key)) registerGatedRow(row);
         return row;
     }
 
@@ -3176,9 +3240,9 @@ public final class ModSettingsActivity extends Activity {
     private void onPrefsChanged() {
         runOnUiThread(() -> {
             updateRestartBar(true);
-            for (View page : pages) {
-                if (page.getTag() instanceof Runnable) ((Runnable) page.getTag()).run();
-            }
+            runPageSyncs();
+            // v1.3.9: gạt công tắc tổng trong màn này thì xám/bật lại ngay.
+            refreshMasterGate();
         });
     }
 

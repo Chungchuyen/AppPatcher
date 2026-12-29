@@ -327,6 +327,21 @@ final class Prefs {
     }
 
     /**
+     * v1.3.9: đọc lại riêng cờ tổng từ đĩa. Shell có thể gạt cờ này khi TikTok
+     * đang chạy; FLAGS trong bộ nhớ sẽ cũ cho tới khi TikTok khởi động lại,
+     * mà màn cài đặt phải xám đúng ngay khi mở. Chỉ đọc đúng 1 khoá nên rẻ
+     * và không chạm tới các giá trị khác.
+     */
+    static void reloadMaster(Context context) {
+        if (context == null) return;
+        try {
+            boolean value = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                    .getBoolean(MODULE_ENABLED, true);
+            FLAGS.put(MODULE_ENABLED, value);
+        } catch (RuntimeException ignored) { }
+    }
+
+    /**
      * Reads every key tolerating a wrong-typed stored value (audit T5): the value
      * falls back to its default and is rewritten with the right type, so one damaged
      * key neither aborts the whole load nor crashes the settings screen. Numbers
