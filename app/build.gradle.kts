@@ -292,6 +292,9 @@ dependencies {
     // Màn hình Zalo: AppCompat + Preference (v1.4.2 bỏ thư viện Material Views).
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.preference:preference:1.2.1")
+    // v1.4.2: StatusActivity dùng androidx.transition.Slide — trước đây được kéo
+    // theo transitively qua Material, gỡ Material rồi thì phải khai trực tiếp.
+    implementation("androidx.transition:transition:1.5.1")
 
     // LSPosed libxposed API 102: api do framework cấp trong tiến trình app đích,
     // service là kênh ghi remote preferences từ app AppPatcher.
