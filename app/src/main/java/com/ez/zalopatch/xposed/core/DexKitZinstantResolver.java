@@ -264,6 +264,16 @@ final class DexKitZinstantResolver {
             return;
         }
         DexKitBridgeRunner.QueryResult[] results;
+        // v1.3.8: a call may start after the quiet window opened; stop before
+        // the blocking native scan and keep the previous cache instead of
+        // running over call setup. No failure is recorded.
+        if (DexKitScanTransport.callAudioActive(context)) {
+            SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "scan deferred",
+                    "call started before scan; cache kept, retries at the next cold start", "");
+            return;
+        }
+        SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending", "scanning",
+                "zinstant scan running; cache kept until it completes", "");
         try {
             results = DexKitBridgeRunner.scanBaseApk(host.sourceDir);
         } catch (Throwable throwable) {

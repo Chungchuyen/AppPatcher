@@ -314,6 +314,12 @@ final class DexKitFamilyResolver {
                                           DexKitCache.Entry previous, SymbolProfile exact,
                                           SymbolProfile fallback, Set<String> pending,
                                           long started, boolean calibrateTabs) {
+        // v1.3.8: a call may start after the quiet window opened; stop the
+        // scan and keep the previous cache instead of running over call setup.
+        if (DexKitScanTransport.callAudioActive(context)) {
+            return new ColdScanOutput(null, null, null, null, "call_active",
+                    "call started during scan", (System.nanoTime() - started) / 1000000L);
+        }
         ExecutorService pool = Executors.newFixedThreadPool(3, runnable -> {
             Thread thread = new Thread(runnable, "dexkit-scan-worker");
             thread.setDaemon(true);
@@ -382,6 +388,10 @@ final class DexKitFamilyResolver {
             }
             XpLog.i("ZaloPatch: DexKit family scan matches "
                     + matchSummary(allStrings));
+            if (DexKitScanTransport.callAudioActive(context)) {
+                return new ColdScanOutput(null, null, null, null, "call_active",
+                        "call started during scan", (System.nanoTime() - started) / 1000000L);
+            }
 
             final DexKitBridgeRunner.Session boundSession = session;
             final DexKitCache.Entry baseEntry = previous;
@@ -441,6 +451,10 @@ final class DexKitFamilyResolver {
             anchorStatus = new LinkedHashMap<>();
             for (String family : DexKitFamilyState.FAMILIES) {
                 if (!pending.contains(family)) continue;
+                if (DexKitScanTransport.callAudioActive(context)) {
+                    return new ColdScanOutput(null, null, null, null, "call_active",
+                            "call started during scan", (System.nanoTime() - started) / 1000000L);
+                }
                 FamilyOutcome outcome;
                 try {
                     outcome = futures.get(family).get();
@@ -901,12 +915,22 @@ final class DexKitFamilyResolver {
     private static void runClaimedScan(Context context, DexKitScanTransport.HostIdentity host,
                                        DexKitCache.Entry previous, SymbolProfile exact,
                                        SymbolProfile fallback, Set<String> pending, long started) {
+        SelfCheckRegistry.markStatus(FEATURE_SCAN, "pending", "scanning",
+                "family scan running; cache kept until it completes", "");
         ColdScanOutput out = executeColdScan(context, null, host, previous, exact, fallback, pending, started, true);
         if (previous != null && out.entry() != null && !previous.codeDigest.equals(out.entry().codeDigest)) {
             pending = DexKitFamilyRetry.pending(null);
         }
         XpLog.i(DexKitTrace.summary(host.versionCode, "scan",
                 out.errorKind().isEmpty() ? "complete" : out.errorKind(), 1, out.durationMs()));
+        if ("call_active".equals(out.errorKind())) {
+            // v1.3.8: a call started mid-scan — not a failure, so do not
+            // record one and do not poison the scan budget; keep the
+            // previous cache and retry at the next cold start.
+            SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "scan deferred",
+                    "call started during scan; cache kept, retries at the next cold start", "");
+            return;
+        }
         if (!out.errorKind().isEmpty()) {
             DexKitScanTransport.recordFailure(context, host,
                     "native_load_failed".equals(out.errorKind()) ? out.errorKind() + ": " + out.errorDetail() : out.errorKind());

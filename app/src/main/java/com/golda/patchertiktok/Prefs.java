@@ -14,6 +14,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class Prefs {
     static final String FILE = "tiktokpatchxposed";
 
+    /** v1.3.8: công tắc tổng của module TikTok — mặc định BẬT, tắt thì mọi
+     *  tính năng dừng (xem on() bên dưới). */
+    static final String MODULE_ENABLED = "module_enabled";
+
     static final String ADS = "block_ads";
     static final String LIVE = "hide_live";
     static final String ACQUAINTANCES = "hide_acquaintances";
@@ -210,6 +214,7 @@ final class Prefs {
     private static volatile String startSnapshot;
 
     static {
+        DEFAULTS.put(MODULE_ENABLED, true);
         DEFAULTS.put(ADS, true);
         DEFAULTS.put(LIVE, true);
         DEFAULTS.put(ACQUAINTANCES, true);
@@ -515,9 +520,22 @@ final class Prefs {
     static boolean loaded() { return preferences != null; }
 
     static boolean on(String key) {
+        // v1.3.8: công tắc tổng — tắt thì mọi tính năng đọc thành tắt, vì
+        // mọi hook đều đọc toggle qua on() mỗi lần gọi (xem Module.load).
+        // Riêng khoá tổng tự đọc giá trị thật để màn cài đặt vẫn bật/tắt
+        // lại được. Khoá chưa lưu lần nào dùng mặc định (tổng: BẬT).
+        if (!MODULE_ENABLED.equals(key) && !moduleEnabledRaw()) return false;
         Boolean value = FLAGS.get(key);
         if (value != null) return value;
         Boolean fallback = DEFAULTS.get(key);
+        return fallback != null && fallback;
+    }
+
+    /** Giá trị thật của công tắc tổng, không qua cửa chặn (tránh đệ quy). */
+    private static boolean moduleEnabledRaw() {
+        Boolean value = FLAGS.get(MODULE_ENABLED);
+        if (value != null) return value;
+        Boolean fallback = DEFAULTS.get(MODULE_ENABLED);
         return fallback != null && fallback;
     }
 

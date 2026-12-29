@@ -31,7 +31,10 @@ public final class SettingsStore {
                     changed = true;
                 }
             } else if (!preferences.contains(setting.key())) {
-                editor.putBoolean(setting.key(), false);
+                // Ghi đúng mặc định của từng toggle: riêng công tắc tổng
+                // module (v1.3.8) mặc định BẬT, ghi false ở đây sẽ tắt module
+                // của mọi người dùng cũ ngay khi mở màn cài đặt.
+                editor.putBoolean(setting.key(), (Boolean) setting.defaultValue());
                 changed = true;
             }
         }
@@ -40,7 +43,7 @@ public final class SettingsStore {
         }
     }
 
-    public static boolean getBoolean(Context context, String key) { return ModulePreferences.open(context).getBoolean(key, false); }
+    public static boolean getBoolean(Context context, String key) { return ModulePreferences.open(context).getBoolean(key, Tweaks.defaultBoolean(key)); }
     public static boolean putBoolean(Context context, String key, boolean value) { return save(context, java.util.Collections.singletonMap(key, value)); }
     public static int getInt(Context context, String key) { return Tweaks.coerceInt(key, ModulePreferences.open(context).getInt(key, Tweaks.defaultInt(key))); }
     public static boolean putInt(Context context, String key, int value) { return save(context, java.util.Collections.singletonMap(key, Tweaks.coerceInt(key, value))); }

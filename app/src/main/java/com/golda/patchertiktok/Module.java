@@ -77,6 +77,11 @@ final class Module {
     private static void startup(Application app, ClassLoader loader, boolean main) {
         // Every step goes through run(): one that fails must not stop the ones after it.
         run("settings", () -> Prefs.load(app));
+        // v1.3.8: công tắc tổng — tắt thì dừng trước khi cài mọi tính năng
+        // (log, region, privacy, accent...). Hook đã đăng ký trong load()
+        // vẫn trơ vì mọi callback đọc toggle qua Prefs.on() mỗi lần gọi;
+        // màn cài đặt trong TikTok (SettingsEntry) vẫn mở được để bật lại.
+        if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
         if (main) run("log", () -> RuntimeLog.attach(app));
         if (main) run("crash log", () -> CrashLog.install(app));
         if (main && SafeMode.active()) {

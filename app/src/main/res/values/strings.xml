@@ -109,6 +109,8 @@
     <string name="zp_requirement_with_summary">%1$s %2$s</string>
 
     <!-- Tweak rows -->
+    <string name="zp_tweak_module_enabled">Bật module Zalo</string>
+    <string name="zp_tweak_module_enabled_summary">Tắt để dừng toàn bộ tính năng của module trong Zalo. Bật lại rồi buộc dừng Zalo và mở lại để áp dụng.</string>
     <string name="zp_tweak_hide_discovery">Ẩn tab Khám phá</string>
     <string name="zp_tweak_hide_timeline">Ẩn tab Nhật ký</string>
     <string name="zp_tweak_keep_group">Giữ tab Nhóm</string>
@@ -214,6 +216,7 @@
     <string name="zp_tweak_notification_enable_stranger_alerts">Bật thông báo Tin nhắn từ người lạ</string>
     <string name="zp_tweak_notification_enable_stranger_alerts_summary">Hiển thị thông báo ngoài ứng dụng cho tin nhắn trong hộp Người lạ.</string>
 
+    <string name="zp_group_module">Module</string>
     <string name="zp_group_bottom_tabs">Các tab</string>
     <string name="zp_group_startup">Khởi động</string>
     <string name="zp_group_ui_cleanup">Thông báo bật lên và gợi ý</string>
@@ -421,6 +424,8 @@
     <!-- Self-check -->
     <string name="zp_self_check_page_title">Tự kiểm tra</string>
     <string name="zp_self_check_heading">Trạng thái chạy</string>
+    <string name="zp_self_check_scan_title">Quét DexKit</string>
+    <string name="zp_self_check_scan_none">Chưa có lần quét nào được ghi lại.</string>
     <string name="zp_self_check_empty_summary">Mở hoặc khởi động lại Zalo, rồi quay lại đây.</string>
     <string name="zp_self_check_no_attention">Không có kiểm tra nào cần chú ý.</string>
     <plurals name="zp_self_check_attention">
@@ -441,6 +446,8 @@
     <string name="zp_state_disabled">Đã tắt</string>
     <string name="zp_state_failed">Lỗi</string>
     <string name="zp_state_stale">Cũ</string>
+    <string name="zp_state_pending">Đang chờ</string>
+    <string name="zp_state_ok">Xong</string>
     <string name="zp_state_unknown">Không xác định</string>
     <string name="zp_never">chưa bao giờ</string>
     <string name="zp_hits_value">lượt trúng=%1$d</string>

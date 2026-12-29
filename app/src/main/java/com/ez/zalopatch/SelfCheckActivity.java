@@ -15,6 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class SelfCheckActivity {
+    /** Must match FEATURE_SCAN in DexKitFamilyResolver/DexKitZinstantResolver. */
+    static final String SCAN_FEATURE = "dexkit_scan";
+
     private SelfCheckActivity() {
     }
 
@@ -31,6 +34,7 @@ public final class SelfCheckActivity {
     public static final class SelfCheckFragment extends ZpPreferenceFragment {
         private ZpRowPreference metrics;
         private ZpRowPreference runtimeEnvironment;
+        private ZpRowPreference scanStatus;
         private PreferenceCategory failedCategory;
         private PreferenceCategory staleCategory;
         private PreferenceCategory activeCategory;
@@ -62,6 +66,9 @@ public final class SelfCheckActivity {
             metrics = PreferenceUi.metrics(context,
                     getString(R.string.zp_self_check_heading), null);
             nextCard(screen).add(metrics);
+            scanStatus = PreferenceUi.info(context,
+                    getString(R.string.zp_self_check_scan_title), null);
+            nextCard(screen).add(scanStatus);
 
             failedCategory = PreferenceUi.category(screen, "");
             staleCategory = PreferenceUi.category(screen, "");
@@ -90,6 +97,7 @@ public final class SelfCheckActivity {
             metrics.setSummary(runtime);
             metrics.chips(rows.isEmpty() ? new ZpRowStyle.Chip[0] : countChips(counts));
             metrics.refreshStyle();
+            refreshScanStatus(rows);
             refreshAttentionCategory(failedCategory, rows, "failed");
             refreshAttentionCategory(staleCategory, rows, "stale");
             refreshActiveCategory(activeCategory, rows);
@@ -124,6 +132,37 @@ public final class SelfCheckActivity {
             chips.add(new ZpRowStyle.Chip(getString(R.string.zp_status_total, counts.total()),
                     R.color.zp_status_neutral));
             return chips.toArray(new ZpRowStyle.Chip[0]);
+        }
+
+        private void refreshScanStatus(List<SelfCheckData.Row> rows) {
+            if (scanStatus == null) {
+                return;
+            }
+            SelfCheckData.Row scan = SelfCheckData.byFeature(rows).get(SCAN_FEATURE);
+            if (scan == null) {
+                scanStatus.value(getString(R.string.zp_self_check_scan_none));
+                scanStatus.setOnPreferenceClickListener(null);
+                scanStatus.refreshStyle();
+                return;
+            }
+            StringBuilder text = new StringBuilder(
+                    SelfCheckData.statusTitle(requireContext(), scan.status));
+            if (!scan.target.isEmpty()) {
+                text.append(" · ").append(scan.target);
+            }
+            if (!scan.detail.isEmpty()) {
+                text.append("\n").append(scan.detail);
+            }
+            if (scan.updatedAt > 0L) {
+                text.append("\n").append(getString(R.string.zp_updated_relative,
+                        SelfCheckData.formatRelativeTime(requireContext(), scan.updatedAt)));
+            }
+            scanStatus.value(text.toString());
+            scanStatus.setOnPreferenceClickListener(clicked -> {
+                showDetails(scan);
+                return true;
+            });
+            scanStatus.refreshStyle();
         }
 
         private void refreshAttentionCategory(

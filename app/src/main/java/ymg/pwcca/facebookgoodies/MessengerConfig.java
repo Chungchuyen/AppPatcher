@@ -19,6 +19,10 @@ import io.github.libxposed.api.XposedInterface;
 public final class MessengerConfig {
     public static final String GROUP = "messenger_settings";
     public static final String[] KEYS = {
+            // v1.3.8: công tắc tổng — mặc định BẬT (defaultFor trả true cho
+            // mọi khoá trừ messenger_hide_instant); đọc hỏng thì fail-closed
+            // như mọi công tắc khác (bundle() tắt hết).
+            "messenger_enabled",
             "messenger_seen", "messenger_local_read", "messenger_markers",
             "messenger_typing", "messenger_story_seen", "messenger_hide_ai",
             "messenger_presence", "messenger_inbox_ads", "messenger_ai_summary",

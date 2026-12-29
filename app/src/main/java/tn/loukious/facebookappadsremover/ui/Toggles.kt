@@ -46,6 +46,7 @@ data class ToggleSection(
 
 /** Leading icon of each switch row, keyed by setting. */
 val TOGGLE_ICONS: Map<String, Int> = mapOf(
+    Settings.MODULE_ENABLED to R.drawable.fb_ic_shield,
     Settings.ADS_NEWS_FEED to R.drawable.fb_ic_newspaper,
     Settings.ADS_STORIES to R.drawable.fb_ic_stories,
     Settings.ADS_REELS to R.drawable.fb_ic_movie,
@@ -125,6 +126,8 @@ val TOGGLE_ICONS: Map<String, Int> = mapOf(
 data class SectionInfo(val icon: Int, val intro: String)
 
 val SECTION_INFO: Map<String, SectionInfo> = mapOf(
+    "Module" to SectionInfo(R.drawable.fb_ic_shield,
+        "Bật/tắt toàn bộ module Facebook. Tắt thì Facebook chạy như không có module: không hook nào được cài, không quét DexKit. Bật lại rồi khởi động lại Facebook để áp dụng."),
     "Quảng cáo" to SectionInfo(R.drawable.fb_ic_block,
         "Xoá quảng cáo trước khi Facebook hiển thị. Tắt một công tắc nếu phần nào đó của app không tải được."),
     "Lọc bảng tin" to SectionInfo(R.drawable.fb_ic_feed,
@@ -163,6 +166,14 @@ private const val MENU_APPS = "Sản phẩm khác của Meta"
 private const val MENU_UPDATES = "Cập nhật"
 
 val TOGGLE_SECTIONS: List<ToggleSection> = listOf(
+    ToggleSection("Module", listOf(
+        ToggleSpec(
+            Settings.MODULE_ENABLED,
+            "Bật module Facebook",
+            "Tắt để dừng toàn bộ tính năng của module trong Facebook. Bật lại rồi khởi động lại Facebook để áp dụng",
+            true,
+        ),
+    )),
     ToggleSection("Quảng cáo", listOf(
         ToggleSpec(
             Settings.ADS_NEWS_FEED,

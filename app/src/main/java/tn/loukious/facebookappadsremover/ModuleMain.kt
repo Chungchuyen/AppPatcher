@@ -128,6 +128,13 @@ class ModuleMain : XposedModule() {
                 "không cài AccountHook, chuyển tài khoản không bị hook phiên chạm vào")
         }
 
+        // v1.3.8: công tắc tổng — tắt thì không hook cả onCreate của
+        // Facebook, onAppCreated cũng không chạy; mặc định BẬT.
+        if (!Settings.moduleEnabledEarly(this)) {
+            L.i(TAG, "Module disabled by master switch — skipping Facebook hooks")
+            return
+        }
+
         val appClass = runCatching {
             Class.forName(APP_CLASS, false, param.classLoader)
         }.getOrNull()
@@ -186,6 +193,15 @@ class ModuleMain : XposedModule() {
         // preferences; every hook reads them through core.Settings.
         runCatching { Settings.init(this, context) }
             .onFailure { L.e(TAG, "Settings init failed — toggles fall back to defaults", it) }
+
+        // v1.3.8: công tắc tổng (phòng thủ thêm cho điểm chặn ở
+        // onPackageReady) — tắt thì không cài hook nào, không nạp libdexkit,
+        // không dò/probe DexKit; mặc định BẬT.
+        if (!Settings.moduleEnabled()) {
+            diagState = "module đã tắt theo công tắc"
+            L.i(TAG, "Module disabled by master switch — no hooks installed")
+            return
+        }
 
         // Morphe-style AMOLED theme. Framework seams are available as soon as
         // the app process exists; Facebook's own colour resolvers arrive with
@@ -413,11 +429,24 @@ class ModuleMain : XposedModule() {
         if (installFromCache(classLoader, context)) {
             return
         }
+        // v1.3.8: cache trượt (thường do absent-retry tới hạn) thì cài tạm
+        // hook từ cache cũ ngay, để quảng cáo không lọt trong vài phút quét
+        // DexKit; quét xong runDiscovery cài lại bằng kết quả mới. Chỉ qua
+        // được khi cache còn đúng phiên bản Facebook và schema — cache sai
+        // phiên bản/thiếu khoá mới vẫn phải quét sạch như trước.
+        val shieldInstalled = installFromCache(classLoader, context, ignoreAbsentRetry = true)
+        if (shieldInstalled) {
+            L.i(TAG, "Old-cache shield installed while the fresh scan runs")
+        }
         // The scan must stay off the main thread: this path runs inside
         // Application.onCreate, and blocking it for the whole scan gets the
         // process killed for "failed to complete startup" before any hook
         // or cache write lands.
-        diagState = "đang quét DexKit (vài phút, quảng cáo có thể lọt qua)"
+        diagState = if (shieldInstalled) {
+            "đang quét DexKit (vài phút) — đã chặn tạm bằng cache cũ"
+        } else {
+            "đang quét DexKit (vài phút, quảng cáo có thể lọt qua)"
+        }
         L.i(TAG, "No discovery cache — running full DexKit scan")
         thread(name = "FBAR-Discovery", isDaemon = true) {
             runCatching { runDiscovery(classLoader, context) }

@@ -147,6 +147,12 @@ final class SelfCheckData {
         if ("disabled".equals(status)) {
             return context.getString(R.string.zp_state_disabled);
         }
+        if ("pending".equals(status)) {
+            return context.getString(R.string.zp_state_pending);
+        }
+        if ("ok".equals(status)) {
+            return context.getString(R.string.zp_state_ok);
+        }
         return context.getString(R.string.zp_state_unknown);
     }
 

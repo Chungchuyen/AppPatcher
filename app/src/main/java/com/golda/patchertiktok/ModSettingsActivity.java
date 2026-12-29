@@ -486,6 +486,10 @@ public final class ModSettingsActivity extends Activity {
     }
 
     private static final Setting[] SETTINGS = {
+            // v1.3.8: công tắc tổng — đầu danh sách (trang Bảng tin, nhóm
+            // Module). Tắt thì mọi tính năng dừng (Prefs.on chặn), bật lại
+            // rồi buộc dừng TikTok và mở lại để áp dụng.
+            new Setting(Category.FEED, S.GROUP_MODULE, S.MODULE_ENABLED, S.MODULE_ENABLED_DESC, Prefs.MODULE_ENABLED),
             new Setting(Category.FEED, S.GROUP_REMOVE, S.ADS, S.ADS_DESC, Prefs.ADS),
             new Setting(Category.FEED, S.GROUP_REMOVE, S.LIVE, S.LIVE_DESC, Prefs.LIVE),
             new Setting(Category.FEED, S.GROUP_REMOVE, S.ACQUAINTANCES, S.ACQUAINTANCES_DESC, Prefs.ACQUAINTANCES),

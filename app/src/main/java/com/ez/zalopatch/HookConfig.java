@@ -316,7 +316,14 @@ public final class HookConfig {
     }
 
     public static boolean isEnabled(String key) {
-        return "true".equalsIgnoreCase(readValue(HookProcessContext.get(), key));
+        String value = readValue(HookProcessContext.get(), key);
+        if (value == null) {
+            // Khoá chưa có trong snapshot/prefs (ví dụ nâng cấp lên bản có
+            // khoá mới): dùng mặc định của toggle — riêng công tắc tổng
+            // module (v1.3.8) mặc định BẬT, không được đọc thành tắt.
+            return Tweaks.defaultBoolean(key);
+        }
+        return "true".equalsIgnoreCase(value);
     }
 
     public static int getLevel(String key) {

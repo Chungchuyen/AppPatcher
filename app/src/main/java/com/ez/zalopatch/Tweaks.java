@@ -37,6 +37,11 @@ public final class Tweaks {
     public static final String KEY_HIDE_OA_CHATS = "inbox.hide_oa_chats";
     public static final String KEY_HIDE_ZCLOUD_BANNER = "inbox.hide_zcloud_banner";
     public static final String KEY_FILTER_POPOVER_CATEGORIES = "inbox.filter_popover";
+    // v1.3.8: công tắc tổng của module Zalo — mặc định BẬT, tắt thì
+    // ZaloPatchModule dừng trước khi cài mọi tính năng (xem Toggle
+    // .defaultValue() bên dưới: riêng khoá này mặc định TRUE thay vì
+    // FALSE như mọi toggle khác).
+    public static final String KEY_MODULE_ENABLED = "module.enabled";
     public static final String KEY_HIDE_REACTION_ROW = "messages.hide_reaction_row";
     public static final String KEY_CUSTOM_REACTION = "messages.custom_reaction";
     public static final String KEY_NATIVE_MINI_CHAT = "messages.native_mini_chat";
@@ -151,6 +156,7 @@ public final class Tweaks {
     }
 
     public enum Group {
+        MODULE(Section.NAVIGATION, R.string.zp_group_module),
         BOTTOM_TABS(Section.NAVIGATION, R.string.zp_group_bottom_tabs,
                 "bottom_tabs.state", "bottom_tabs.consumers"),
         STARTUP(Section.NAVIGATION, R.string.zp_group_startup),
@@ -242,7 +248,10 @@ public final class Tweaks {
                          @Nullable String exclusiveWith, Hook hook) implements SettingDef {
         @Override
         public Boolean defaultValue() {
-            return Boolean.FALSE;
+            // Mọi toggle mặc định TẮT, trừ công tắc tổng của module (v1.3.8)
+            // phải mặc định BẬT để người đang dùng không bị tắt module khi
+            // nâng cấp lên bản có khoá mới này.
+            return KEY_MODULE_ENABLED.equals(key) ? Boolean.TRUE : Boolean.FALSE;
         }
 
         public HookPath hookPath(SymbolProfile schema) {
@@ -336,6 +345,12 @@ public final class Tweaks {
     }
 
     public static final List<SettingDef> ALL = Collections.unmodifiableList(Arrays.asList(
+            // v1.3.8: công tắc tổng — hiện đầu tiên (nhóm Module, tab Trang
+            // chính). Hook này không móc gì cả, chỉ ghi chú: tắt thì
+            // ZaloPatchModule dừng trước khi cài mọi tính năng.
+            toggle(KEY_MODULE_ENABLED, Group.MODULE, R.string.zp_tweak_module_enabled,
+                    R.string.zp_tweak_module_enabled_summary,
+                    p -> p.t("Module tổng: không hook riêng — tắt thì dừng trước bootstrap")),
             toggle(KEY_HIDE_DISCOVERY_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_hide_discovery, 0,
                     p -> bottomTabs(p, "p()", "q()", "h()", "a()", "e()", "m()")),
             toggle(KEY_HIDE_TIMELINE_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_hide_timeline, 0,
@@ -687,6 +702,10 @@ public final class Tweaks {
 
     public static int defaultInt(String key) {
         return find(key) instanceof IntChoice choice ? choice.defaultValue() : 0;
+    }
+
+    public static boolean defaultBoolean(String key) {
+        return find(key) instanceof Toggle toggle ? toggle.defaultValue() : false;
     }
 
     public static int coerceInt(String key, int value) {

@@ -35,6 +35,11 @@ final class DexKitScanTransport {
     // deferring it costs nothing functionally. Wait until the process is past
     // its cold-start window and no call audio mode is active; give up for this
     // process after the cap and let the next cold start retry.
+    // v1.3.8: the gate also blocks MODE_RINGTONE (ringing before pickup) and
+    // the scan now re-checks the audio mode mid-scan, so a call that starts
+    // after the quiet window still stops the scan instead of running over
+    // first-call setup; the previous cache is kept and the next cold start
+    // retries.
     private static final long SCAN_MIN_PROCESS_AGE_MS = 120_000L;
     private static final long SCAN_POLL_MS = 10_000L;
     private static final long SCAN_MAX_WAIT_MS = 20L * 60_000L;
@@ -61,13 +66,15 @@ final class DexKitScanTransport {
         }
     }
 
-    private static boolean callAudioActive(Context context) {
+    /** Call audio is active in a call, in communication, or while ringing. */
+    static boolean callAudioActive(Context context) {
         try {
             AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             if (audio == null) return false;
             int mode = audio.getMode();
             return mode == AudioManager.MODE_IN_CALL
-                    || mode == AudioManager.MODE_IN_COMMUNICATION;
+                    || mode == AudioManager.MODE_IN_COMMUNICATION
+                    || mode == AudioManager.MODE_RINGTONE;
         } catch (Throwable ignored) {
             return false;
         }

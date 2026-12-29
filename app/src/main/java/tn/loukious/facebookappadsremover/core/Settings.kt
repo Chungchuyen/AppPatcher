@@ -163,6 +163,22 @@ object Settings {
      *  rồi khởi động lại Facebook nếu cần xuất phiên/Đăng lại. */
     const val ACCOUNT_SESSION_TRACKING = "account.sessionTracking"
 
+    /** Công tắc tổng của module Facebook (v1.3.8): tắt thì không cài hook
+     *  nào, không nạp libdexkit, không dò/probe DexKit. Mặc định BẬT:
+     *  khoá vắng mặt (người dùng cũ chưa mở màn cài đặt) đọc thành bật. */
+    const val MODULE_ENABLED = "module.enabled"
+
+    fun moduleEnabled(): Boolean =
+        getBoolean(MODULE_ENABLED, true)
+
+    /** Đọc sớm ở onPackageReady (trước Settings.init, chưa có Context):
+     *  chỉ remote preferences; nhóm trống/không có khoá = BẬT (mặc định). */
+    fun moduleEnabledEarly(module: XposedInterface?): Boolean =
+        runCatching {
+            module?.getRemotePreferences(NAME)
+                ?.getBoolean(MODULE_ENABLED, true) != false
+        }.getOrDefault(true)
+
     fun sessionTrackingEnabled(): Boolean =
         getBoolean(ACCOUNT_SESSION_TRACKING, false)
 

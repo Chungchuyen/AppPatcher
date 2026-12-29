@@ -49,6 +49,12 @@ public final class ZaloPatchModule extends XposedModule {
             }
         });
         HookConfig.init();
+        // v1.3.8: công tắc tổng của module — tắt thì dừng trước khi nạp
+        // native/setup và hookContextCapture, Zalo chạy như không có module.
+        if (!HookConfig.isEnabled(Tweaks.KEY_MODULE_ENABLED)) {
+            XpLog.i(TAG + ": module disabled by master switch");
+            return;
+        }
         try {
             ModuleNativeLoader.rememberModuleInfo(getModuleApplicationInfo());
             ReactionEmojiResources.setModuleApplicationInfo(getModuleApplicationInfo());
@@ -130,6 +136,11 @@ public final class ZaloPatchModule extends XposedModule {
         });
         HookConfig.init();
         HookConfig.reload();
+        // v1.3.8: công tắc tổng — tắt thì không cài lại tính năng khi hot reload.
+        if (!HookConfig.isEnabled(Tweaks.KEY_MODULE_ENABLED)) {
+            XpLog.i(TAG + ": module disabled by master switch; skipping hot reload");
+            return;
+        }
         boolean mainProcess = HostPackages.mainProcess(application, param.getProcessName());
         HookConfig.setAppContext(application);
         ClassLoader appClassLoader = application.getClassLoader();

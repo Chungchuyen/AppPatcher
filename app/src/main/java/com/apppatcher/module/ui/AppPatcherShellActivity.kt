@@ -737,6 +737,8 @@ private fun restartTarget(ctx: Context, pkg: String, name: String) {
 private data class ToggleItem(val key: String, val title: String, val desc: String)
 
 private val MESSENGER_ITEMS = listOf(
+    // v1.3.8: công tắc tổng — đầu danh sách, mặc định BẬT.
+    ToggleItem("messenger_enabled", "Bật module Messenger", "Tắt để dừng toàn bộ tính năng của module trong Messenger. Bật lại rồi buộc dừng Messenger và mở lại để áp dụng (dùng nút Khởi động lại Messenger bên dưới)."),
     ToggleItem("messenger_seen", "Ẩn đã xem", "Đọc tin mà không gửi trạng thái đã xem. Khi nút biểu tượng cảm xúc cạnh ô nhập tin có chấm xanh, nhấn giữ nút đó để gửi đã xem thủ công."),
     ToggleItem("messenger_local_read", "Đánh dấu đã đọc trên máy", "Danh sách chat hiện đã đọc mà không gửi đã xem."),
     ToggleItem("messenger_markers", "Hiện biểu tượng trạng thái tin nhắn", "Hiện biểu tượng mắt gạch chéo cạnh tin chưa gửi đã xem, kể cả tin đã thu hồi."),

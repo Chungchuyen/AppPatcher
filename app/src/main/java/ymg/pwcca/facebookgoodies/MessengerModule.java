@@ -37,6 +37,14 @@ public final class MessengerModule extends XposedModule {
         if (!MESSENGER.equals(processName)) return;
         XposedBridge.init(this);
         MessengerConfig.init(this);
+        // v1.3.8: công tắc tổng — tắt thì không hook cả
+        // Instrumentation.callApplicationOnCreate, Messenger chạy như không
+        // có module. bundle() đọc một lần ở đây và cache cùng snapshot mà
+        // initializeMessenger dùng sau, nên không đọc lệch nhau.
+        if (!MessengerConfig.bundle().getBoolean("messenger_enabled", true)) {
+            XposedBridge.log("AppPatcher Messenger: module disabled by master switch");
+            return;
+        }
         try {
             hook(Instrumentation.class.getDeclaredMethod("callApplicationOnCreate", Application.class))
                     .intercept(chain -> {
