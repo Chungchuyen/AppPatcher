@@ -66,6 +66,20 @@ public final class SettingsStore {
         return saved;
     }
 
+    /**
+     * Publish lại snapshot chính từ mọi giá trị đã lưu (v1.4.0).
+     * Zalo trong tiến trình đích chỉ đọc snapshot đã publish
+     * (ConfigSnapshot.KEY, đường authoritative); chỉ ghi giá trị thô qua
+     * putBoolean thì Zalo mở lại vẫn đọc snapshot cũ. Màn chính gọi hàm
+     * này sau khi gạt công tắc tổng Zalo, theo đúng cách SettingsRestart
+     * publish trước khi khởi động lại Zalo từ trong cài đặt. Chạy nền:
+     * ghi remote prefs + IPC, không gọi trên luồng giao diện. Trả false
+     * khi chưa publish được (vd LSPosed chưa bound mà cần remote).
+     */
+    public static boolean publishSettings(Context context) {
+        return FrameworkConfig.apply(context);
+    }
+
     static boolean publishTranslationLive(Context context) {
         try {
             long generation; java.util.Map<String, ?> persisted;

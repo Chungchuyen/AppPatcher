@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -49,6 +48,7 @@ import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.CompleteStateDefaults
+import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import io.github.suqi8.coui.kmp.basic.TagView
 import io.github.suqi8.coui.kmp.basic.TagViewDefaults
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
@@ -63,7 +63,7 @@ import java.text.NumberFormat
  * (AppPatcherShellActivity): style COUI dùng đúng component gốc COUI 2.0.0
  * (Card/CardListGroup/BasicComponent/SwitchPreference/ArrowPreference/
  * PreferenceCategory/TagView), style Material 3 giữ đường Material của shell
- * (Card/ListItem/Switch). Màu lấy từ AppPatcherCoogleTheme + UiPrefs
+ * (Card/ListItem), công tắc dùng COUI Switch ở cả hai style. Màu lấy từ AppPatcherCoogleTheme + UiPrefs
  * (style/theme/accent, AMOLED đen tuyền) qua SettingsTheme.
  * Chỉ hiển thị đổi: công tắc/khóa prefs/mặc định/hành vi giữ nguyên.
  */
@@ -198,7 +198,7 @@ fun SwitchRow(
             supportingContent = supporting,
             leadingContent = leading,
             trailingContent = {
-                M3Switch(checked = checked, onCheckedChange = change, enabled = enabled)
+                CouiSwitch(checked = checked, onCheckedChange = change, enabled = enabled)
             },
             modifier = Modifier.clickable(enabled = enabled) { change(!checked) },
         )

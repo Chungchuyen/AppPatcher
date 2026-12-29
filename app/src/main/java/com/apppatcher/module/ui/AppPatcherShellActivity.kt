@@ -42,7 +42,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -82,6 +81,7 @@ import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
 import io.github.suqi8.coui.kmp.basic.SegmentButton
+import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import io.github.suqi8.coui.kmp.basic.TagView
 import io.github.suqi8.coui.kmp.basic.TagViewDefaults
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -253,7 +253,7 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
     fun onMasterChange(m: ModuleInfo, value: Boolean) {
-        fun done(ok: Boolean) {
+        fun done(ok: Boolean, publishFailed: Boolean = false) {
             (ctx as? ComponentActivity)?.runOnUiThread {
                 if (ok) {
                     // Đổi trạng thái công tắc ngay, không cần thoát màn chính mở lại.
@@ -261,6 +261,12 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
                     Toast.makeText(ctx,
                         (if (value) "Đã bật" else "Đã tắt") + " module ${m.name}" +
                             " — buộc dừng ${m.name} rồi mở lại mới áp dụng",
+                        Toast.LENGTH_LONG).show()
+                } else if (publishFailed) {
+                    // Giá trị thô đã ghi nhưng snapshot chưa publish: Zalo mở
+                    // lại vẫn đọc snapshot cũ nên công tắc giữ trạng thái cũ.
+                    Toast.makeText(ctx,
+                        "Chưa áp dụng được cho ${m.name} — mở lại AppPatcher rồi thử lại",
                         Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(ctx,
@@ -273,7 +279,19 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
         // ghi xong. Remote prefs (4 module còn lại): commit() đồng bộ như
         // màn chi tiết module. Không tự buộc dừng app đích — có thể đang dùng.
         when (m.id) {
-            "zalo", "tiktok" -> Thread { done(writeMasterFlag(ctx, state, m.id, value)) }.start()
+            // v1.4.0: Zalo đọc cài đặt qua snapshot đã publish (ConfigSnapshot.KEY).
+            // Chỉ ghi giá trị thô (SettingsStore.putBoolean) thì Zalo mở lại vẫn
+            // đọc snapshot cũ (đang bật) nên gạt tắt không có tác dụng — buộc
+            // dừng mấy lần cũng vô ích. Publish snapshot mới rồi mới báo thành
+            // công; publish lỗi thì trả lại giá trị cũ để công tắc hiển thị
+            // đúng trạng thái thực (snapshot cũ) thay vì hiện đã tắt.
+            "zalo" -> Thread {
+                val saved = writeMasterFlag(ctx, state, m.id, value)
+                val published = saved && SettingsStore.publishSettings(ctx.applicationContext ?: ctx)
+                if (saved && !published) writeMasterFlag(ctx, state, m.id, !value)
+                done(published, publishFailed = saved && !published)
+            }.start()
+            "tiktok" -> Thread { done(writeMasterFlag(ctx, state, m.id, value)) }.start()
             else -> done(writeMasterFlag(ctx, state, m.id, value))
         }
     }
@@ -499,7 +517,7 @@ private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
             startAction = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
             endActions = {
                 Column(horizontalAlignment = Alignment.End) {
-                    M3Switch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
+                    CouiSwitch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
                         enabled = masterOn != null)
                     TagView(text = status, colors = TagViewDefaults.tagViewColors(
                         containerColor = COUITheme.colorScheme.fillSolid,
@@ -520,7 +538,7 @@ private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
             leadingContent = { CouiIcon(m.icon, null, Modifier.size(26.dp), tint = accent) },
             trailingContent = {
                 Column(horizontalAlignment = Alignment.End) {
-                    M3Switch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
+                    CouiSwitch(checked = masterOn ?: true, onCheckedChange = onMasterChange,
                         enabled = masterOn != null)
                     M3Text(status, fontSize = 12.sp, color = subColor())
                 }
@@ -638,7 +656,7 @@ private fun SwitchRow(title: String, summary: String?, checked: Boolean,
     } else {
         ListItem(headlineContent = { M3Text(title) },
             supportingContent = { if (summary != null) M3Text(summary) },
-            trailingContent = { M3Switch(checked, onChange, enabled = enabled) },
+            trailingContent = { CouiSwitch(checked, onChange, enabled = enabled) },
             modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) })
     }
 }
