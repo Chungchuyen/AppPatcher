@@ -8,7 +8,9 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Process;
+import android.text.TextUtils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 
 /** Nhận bộ đếm chẩn đoán Messenger từ tiến trình Messenger (cơ chế
@@ -39,6 +41,13 @@ public final class MessengerDiagnosticsProvider extends ContentProvider {
         SharedPreferences.Editor edit = getContext().getSharedPreferences(PREFS, 0).edit();
         for (String name : COUNTERS)
             edit.putInt(name, Math.max(0, extras.getInt(name)));
+        // v1.4.3: chi tiết lỗi từng nhóm hook ("Nhóm: LoạiException: ..."),
+        // lưu thành một chuỗi nhiều dòng nối bằng \n. putString(null) xoá
+        // khoá nên bản báo không kèm chi tiết (bản không hỗ trợ, hoặc lần
+        // chạy sau không còn lỗi) sẽ xoá chi tiết cũ, khỏi hiện số liệu cũ.
+        ArrayList<String> details = extras.getStringArrayList("errorDetails");
+        edit.putString("errorDetails", details == null || details.isEmpty()
+                ? null : TextUtils.join("\n", details));
         edit.putBoolean("supported", extras.getBoolean("supported"));
         edit.putLong("updated", System.currentTimeMillis());
         edit.apply();

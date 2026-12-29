@@ -1047,8 +1047,12 @@ private fun messengerCounters(ctx: Context): String {
     if (updated == 0L) return "Chẩn đoán hook: chưa nhận được số liệu từ Messenger. " +
         "Tick phạm vi Messenger rồi bấm Khởi động lại Messenger."
     val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(updated))
+    // v1.4.3: chi tiết lỗi từng nhóm hook ("Nhóm: LoạiException: ..."),
+    // lưu nhiều dòng trong prefs diagnostics_messenger / errorDetails.
+    val errorDetails = prefs.getString("errorDetails", null)
     return "Chẩn đoán hook (cập nhật $time):" +
         "\nHook đã cài: ${prefs.getInt("hooks", 0)} · Lỗi: ${prefs.getInt("errors", 0)}" +
+        (if (errorDetails.isNullOrBlank()) "" else "\nLỗi từng nhóm:\n$errorDetails") +
         "\nĐã chặn đã xem: ${prefs.getInt("reads", 0)} · Đang nhập: ${prefs.getInt("typing", 0)}" +
         " · Lượt xem story: ${prefs.getInt("stories", 0)}" +
         "\nTrạng thái hoạt động: ${prefs.getInt("presence", 0)}" +

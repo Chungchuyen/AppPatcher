@@ -8,6 +8,11 @@
         <item name="colorSecondary">@color/zp_secondary</item>
         <item name="colorSurface">@color/zp_surface</item>
         <item name="colorSurfaceVariant">@color/zp_surface_variant</item>
+        <!-- v1.4.3 (B2): như bản sáng, lấy đúng bảng màu tối của
+             Theme.AppPatcher (#26282D / #EDEEF0). Xem values/styles.xml. -->
+        <item name="colorPrimaryContainer">#26282D</item>
+        <item name="colorOnPrimaryContainer">#EDEEF0</item>
+        <item name="colorOnSurface">@color/zp_on_surface</item>
         <item name="android:colorAccent">@color/zp_primary</item>
         <item name="android:navigationBarColor">@color/zp_page_background</item>
         <item name="android:statusBarColor">@color/zp_page_background</item>

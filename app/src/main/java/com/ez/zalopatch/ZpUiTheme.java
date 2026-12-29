@@ -133,7 +133,9 @@ final class ZpUiTheme {
             // Không tô màu icon điều hướng ở đây: toolbar này không bao giờ có
             // icon điều hướng (không bật home-as-up, không setNavigationIcon),
             // nên setNavigationIconTint của MaterialToolbar trước đây cũng là
-            // no-op; AppCompat Toolbar không có phương thức đó.
+            // no-op; AppCompat Toolbar không có phương thức đó. Icon quay lại
+            // chỉ xuất hiện sau, khi StatusActivity.updateChrome() bật
+            // home-as-up ở màn con, và được tô màu accent ở đó.
         }
         View applyBar = activity.findViewById(R.id.zp_apply_bar);
         if (applyBar != null) applyBar.setBackgroundColor(chromeSurface);

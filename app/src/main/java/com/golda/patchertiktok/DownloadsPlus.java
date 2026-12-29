@@ -314,7 +314,10 @@ public final class DownloadsPlus {
                     if (saved == items.size()) {
                         message = I18n.get(I18n.S.DL_SAVED) + " " + MediaDownload.target(items.get(0).kind, info, now).path;
                     } else if (saved == 0) {
-                        message = I18n.get(I18n.S.DL_FAILED);
+                        // Hết URL mà không có hình: báo rõ để người dùng thử Tải gốc
+                        // (đã xác nhận tải gốc vẫn có hình), thay vì lỗi chung chung.
+                        message = MediaDownload.lastNoVideo
+                                ? I18n.get(I18n.S.DL_NO_VIDEO) : I18n.get(I18n.S.DL_FAILED);
                     } else {
                         message = String.format(Locale.ROOT, I18n.get(I18n.S.DL_PARTIAL), saved, items.size());
                     }

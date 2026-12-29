@@ -40,18 +40,75 @@ final class DexKitScanTransport {
     // after the quiet window still stops the scan instead of running over
     // first-call setup; the previous cache is kept and the next cold start
     // retries.
+    // v1.4.3: cửa chặn cũ vẫn có 3 lỗ hổng nên siết thêm:
+    //  (1) chuông VoIP của Zalo chưa chắc set MODE_RINGTONE — nhạc chuông
+    //      thường phát qua STREAM_MUSIC nên chỉ kiểm tra mode là chưa đủ;
+    //      xem thêm AudioManager.isMusicActive() (xem callAudioActive).
+    //  (2) chỉ kiểm tra "hiện tại không có cuộc gọi" — một cuộc gọi vừa dứt
+    //      (hoặc vừa bắt đầu nhưng mode chưa kịp đổi) vẫn lọt; nay yêu cầu
+    //      thêm KHÔNG CÓ cuộc gọi trong 5 phút qua (CALL_FREE_MS) và một
+    //      khoảng yên lặng LIÊN TỤC 60s (QUIET_STREAK_MS) trước khi quét.
+    //      Process ấm-ngủ bị FCM đánh thức vì cuộc gọi đến cũng dính cửa này:
+    //      cuộc gọi sẽ phá vỡ streak, và sau khi cuộc gọi dứt vẫn phải chờ
+    //      đủ 5 phút không có cuộc gọi mới được quét.
+    //  (3) kiểm tra giữa các family chỉ chặn được query CHƯA chạy — query
+    //      đang chạy trong lúc cuộc gọi đến vẫn chạy tiếp; nay hủy các
+    //      Future đang chờ và bỏ kết quả của family vừa chạy xong (xem
+    //      DexKitFamilyResolver.executeColdScan), chỉ giữ cache cũ.
     private static final long SCAN_MIN_PROCESS_AGE_MS = 120_000L;
     private static final long SCAN_POLL_MS = 10_000L;
     private static final long SCAN_MAX_WAIT_MS = 20L * 60_000L;
+    // Yêu cầu không có tín hiệu âm thanh cuộc gọi/nhạc chuông trong 5 phút qua
+    // mới được quét (chứ không chỉ "hiện tại không có"). Scan chỉ áp dụng ở
+    // lần khởi động sau nên chờ thêm 5 phút không tốn gì về tính năng.
+    static final long CALL_FREE_MS = 5L * 60_000L;
+    // Khoảng yên lặng phải liên tục 60s (6 lần poll): cuộc gọi bắt đầu/kết thúc
+    // giữa chừng sẽ reset streak về 0, tránh quét ngay sát sau cuộc gọi.
+    private static final long QUIET_STREAK_MS = 60_000L;
+
+    // Mốc (elapsedRealtime) lần cuối thấy âm thanh cuộc gọi/nhạc chuông.
+    // -1 = chưa từng thấy trong process này. Dùng chung cho cả cửa quét và
+    // chẩn đoán "scan bắt đầu/kết thúc so với lúc cuộc gọi đến".
+    private static volatile long lastCallAudioSeenElapsedMs = -1L;
+
+    /** Ghi nhận một tín hiệu cuộc gọi mà AudioManager mode không thấy được (vd. call intent / FCM đánh thức vì cuộc gọi đến). Chưa nối dây ở v1.4.3 — điểm nối dự kiến: NotificationFeature/CallConfirm khi thấy cuộc gọi đến; xem báo cáo v1.4.3. */
+    static void noteCallSignal() {
+        lastCallAudioSeenElapsedMs = SystemClock.elapsedRealtime();
+    }
+
+    static long lastCallAudioSeenElapsedMs() {
+        return lastCallAudioSeenElapsedMs;
+    }
+
+    /** Mô tả ngắn phục vụ SelfCheck: cuộc gọi gần nhất cách đây bao lâu. */
+    static String lastCallSummary() {
+        long seen = lastCallAudioSeenElapsedMs;
+        if (seen < 0L) return "chưa ghi nhận cuộc gọi nào trong process này";
+        long agoMs = SystemClock.elapsedRealtime() - seen;
+        return "cuộc gọi gần nhất cách đây " + (agoMs / 1000L) + "s";
+    }
 
     /** Blocks the scan worker until Zalo is warm and not in a call. */
     static boolean waitForQuietWindow(Context context) {
         long deadline = SystemClock.elapsedRealtime() + SCAN_MAX_WAIT_MS;
+        long quietSince = -1L;
         while (true) {
-            long processAge = SystemClock.elapsedRealtime()
-                    - Process.getStartElapsedRealtime();
-            if (processAge >= SCAN_MIN_PROCESS_AGE_MS && !callAudioActive(context)) {
-                return true;
+            long now = SystemClock.elapsedRealtime();
+            long processAge = now - Process.getStartElapsedRealtime();
+            // Yên lặng = process đủ ấm + 5 phút qua không có cuộc gọi + hiện
+            // tại không có âm thanh cuộc gọi/nhạc chuông.
+            boolean quiet = processAge >= SCAN_MIN_PROCESS_AGE_MS
+                    && (lastCallAudioSeenElapsedMs < 0L
+                            || now - lastCallAudioSeenElapsedMs >= CALL_FREE_MS)
+                    && !callAudioActive(context);
+            if (quiet) {
+                if (quietSince < 0L) quietSince = now;
+                if (now - quietSince >= QUIET_STREAK_MS) {
+                    return true;
+                }
+            } else {
+                // Có cuộc gọi (hoặc vừa có trong 5 phút qua) -> streak về 0.
+                quietSince = -1L;
             }
             long remaining = deadline - SystemClock.elapsedRealtime();
             if (remaining <= 0L) {
@@ -72,9 +129,23 @@ final class DexKitScanTransport {
             AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             if (audio == null) return false;
             int mode = audio.getMode();
-            return mode == AudioManager.MODE_IN_CALL
+            if (mode == AudioManager.MODE_IN_CALL
                     || mode == AudioManager.MODE_IN_COMMUNICATION
-                    || mode == AudioManager.MODE_RINGTONE;
+                    || mode == AudioManager.MODE_RINGTONE) {
+                lastCallAudioSeenElapsedMs = SystemClock.elapsedRealtime();
+                return true;
+            }
+            // Chuông VoIP của Zalo chưa chắc set MODE_RINGTONE: nhạc chuông
+            // thường phát qua STREAM_MUSIC nên mode vẫn là NORMAL trong lúc
+            // chuông đang đổ. Coi "đang phát nhạc" là bận để quét không đè
+            // lên lúc chuông/cuộc gọi đến. Nhược điểm: nghe nhạc thường cũng
+            // làm scan hoãn lại — chấp nhận được vì kết quả scan chỉ áp dụng
+            // ở lần khởi động sau, hoãn không mất tính năng.
+            if (mode == AudioManager.MODE_NORMAL && audio.isMusicActive()) {
+                lastCallAudioSeenElapsedMs = SystemClock.elapsedRealtime();
+                return true;
+            }
+            return false;
         } catch (Throwable ignored) {
             return false;
         }

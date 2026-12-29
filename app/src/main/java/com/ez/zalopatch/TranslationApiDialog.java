@@ -13,6 +13,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.Filter;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -27,6 +28,7 @@ import androidx.appcompat.widget.AppCompatEditText;
 import androidx.core.content.ContextCompat;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -100,7 +102,7 @@ public final class TranslationApiDialog {
         AppCompatAutoCompleteTextView provider = (AppCompatAutoCompleteTextView) providerBox.getEditText();
         provider.setInputType(InputType.TYPE_NULL);
         providerBox.setHint(R.string.zp_translate_api_provider);
-        provider.setAdapter(new ArrayAdapter<>(c, android.R.layout.simple_dropdown_item_1line, providers));
+        provider.setAdapter(new NoFilterArrayAdapter<>(c, android.R.layout.simple_dropdown_item_1line, providers));
         provider.setText(providers[inferProvider(current.endpoint)], false);
         provider.setOnClickListener(v -> provider.showDropDown());
         provider.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) provider.showDropDown(); });
@@ -140,8 +142,14 @@ public final class TranslationApiDialog {
             b.getEditText().addTextChangedListener(afterChange(() -> { statusRow.setVisibility(View.GONE); endpointBox.setError(null); }));
         }
         provider.setOnItemClickListener((parent, view, which, id) -> {
-            if (which < PROVIDER_ENDPOINTS.length) endpointBox.getEditText().setText(PROVIDER_ENDPOINTS[which]);
-            if (which == 0) modelBox.getEditText().setText(TranslationApiConfig.DEFAULT_MODEL);
+            // `which` is the position in the dropdown as shown, so resolve the
+            // provider by the clicked item itself, never by position: if the
+            // shown list were ever a filtered subset, `which` would point at
+            // the wrong entry in PROVIDER_ENDPOINTS (position 0 = OpenAI).
+            int providerIndex = Arrays.asList(providers).indexOf(String.valueOf(parent.getItemAtPosition(which)));
+            if (providerIndex < 0) return;
+            if (providerIndex < PROVIDER_ENDPOINTS.length) endpointBox.getEditText().setText(PROVIDER_ENDPOINTS[providerIndex]);
+            if (providerIndex == 0) modelBox.getEditText().setText(TranslationApiConfig.DEFAULT_MODEL);
         });
         Supplier<TranslationApiConfig> read = () -> current.withEdited(text(endpointBox), text(keyBox), text(modelBox), text(promptBox), clearKey[0] && text(keyBox).isBlank());
         BooleanSupplier endpointOk = () -> {
@@ -196,6 +204,40 @@ public final class TranslationApiDialog {
         FieldBox box = new FieldBox(c, edit);
         box.setHint(hintRes);
         return box;
+    }
+
+    /**
+     * ArrayAdapter whose filter never narrows the list: the provider dropdown
+     * must always show all providers, whatever text the field currently holds.
+     * The default ArrayAdapter filter matches the current text, so opening the
+     * dropdown while e.g. "Gemini" is shown would leave only that one row.
+     */
+    private static final class NoFilterArrayAdapter<T> extends ArrayAdapter<T> {
+        private final T[] items;
+
+        NoFilterArrayAdapter(Context context, int resource, T[] objects) {
+            super(context, resource, objects);
+            items = objects;
+        }
+
+        @Override
+        public Filter getFilter() {
+            return new Filter() {
+                @Override
+                protected FilterResults performFiltering(CharSequence constraint) {
+                    FilterResults results = new FilterResults();
+                    results.values = items;
+                    results.count = items.length;
+                    return results;
+                }
+
+                @Override
+                protected void publishResults(CharSequence constraint, FilterResults results) {
+                    // The backing data is never narrowed, so just refresh the dropdown.
+                    notifyDataSetChanged();
+                }
+            };
+        }
     }
 
     /**

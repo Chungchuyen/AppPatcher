@@ -3,9 +3,12 @@ package com.golda.patchertiktok;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 
@@ -14,6 +17,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.util.TimeZone;
 
@@ -35,14 +39,19 @@ final class MediaDownload {
 
     private MediaDownload() { }
 
+    /** Lần save() gần nhất có URL nào bị loại vì file tải về không có track video không. */
+    static volatile boolean lastNoVideo;
+
     static boolean save(Context context, DownloadModels.Item item, DownloadName.Info info, String batch, int index,
             int count, long now) {
+        lastNoVideo = false;
         for (String url : item.urls) {
             try {
                 saveUrl(context.getContentResolver(), item, url, info, batch, index, count, now);
                 return true;
             } catch (Exception ignored) { }
         }
+        if (lastNoVideo) RuntimeLog.log("download all urls rejected: no video track");
         return false;
     }
 
@@ -58,8 +67,9 @@ final class MediaDownload {
             long limit = kind == DownloadFormat.Kind.PHOTO ? 64L << 20 : 2L << 30;
             if (length > limit) throw new IOException("Media too large");
             try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream(), 64 * 1024)) {
-                input.mark(64);
-                byte[] head = new byte[64];
+                // Đọc tới 8 KB đầu để detect() soi được box moov (xem có track video không).
+                input.mark(8192);
+                byte[] head = new byte[8192];
                 int count = 0;
                 while (count < head.length) {
                     int read = input.read(head, count, head.length - count);
@@ -69,6 +79,8 @@ final class MediaDownload {
                 input.reset();
                 DownloadFormat.Format format = DownloadFormat.detect(kind, head, count);
                 if (format == null) throw new IOException("Unknown media container");
+                RuntimeLog.log("download " + kind + " " + hostOf(url) + " len=" + length
+                        + " format=" + format.mime + "/" + format.extension);
                 String name = DownloadName.file(Prefs.text(Prefs.DOWNLOAD_NAME), info, kind, quality(item), index,
                         total, batch, format.extension, now, TimeZone.getDefault());
                 row = pending(resolver, target(kind, info, now), name, format.mime);
@@ -76,6 +88,14 @@ final class MediaDownload {
                 try (OutputStream output = resolver.openOutputStream(row, "w")) {
                     if (output == null) throw new IOException("MediaStore stream unavailable");
                     copy(input, output, length, limit);
+                }
+                // TikTok có thể trả stream chỉ có tiếng trong vỏ MP4 (ftyp vẫn pass
+                // detect). Kiểm tra track video thật TRƯỚC KHI duyệt file: không có
+                // hình thì xóa hàng chờ và thử URL tiếp theo, không bao giờ báo "Đã lưu".
+                if (kind == DownloadFormat.Kind.VIDEO && !hasVideoTrack(resolver, row)) {
+                    lastNoVideo = true;
+                    RuntimeLog.log("download rejected no video track: " + hostOf(url) + " len=" + length);
+                    throw new IOException("No video track");
                 }
             }
             ContentValues publish = new ContentValues();
@@ -119,6 +139,39 @@ final class MediaDownload {
             }
         }
         throw new IOException("Too many redirects");
+    }
+
+    /** File vừa tải trong hàng MediaStore chờ duyệt có track video thật không. */
+    private static boolean hasVideoTrack(ContentResolver resolver, Uri row) {
+        MediaExtractor extractor = new MediaExtractor();
+        ParcelFileDescriptor fd = null;
+        try {
+            fd = resolver.openFileDescriptor(row, "r");
+            if (fd == null) return false;
+            extractor.setDataSource(fd.getFileDescriptor());
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                String mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("video/")) return true;
+            }
+            return false;
+        } catch (Throwable ignored) {
+            // Không đọc được track thì coi như không có hình: thử URL khác thay vì
+            // duyệt một file chưa kiểm chứng được.
+            return false;
+        } finally {
+            try { extractor.release(); } catch (RuntimeException ignored) { }
+            if (fd != null) try { fd.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    /** Chỉ ghi host (không ghi full URL vì có thể chứa token) để chẩn đoán. */
+    private static String hostOf(String address) {
+        try {
+            String host = new URI(address).getHost();
+            return host != null ? host : "?";
+        } catch (Exception ignored) {
+            return "?";
+        }
     }
 
     private static void copy(InputStream input, OutputStream output, long expected, long limit) throws IOException {

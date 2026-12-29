@@ -70,6 +70,22 @@
 # Gmail: hook onFinishInflate/addView theo tên method lúc chạy.
 -keep class my.MrxSiN.gmailhideads.** { *; }
 
+# --- (b, tiếp) Giữ TÊN class thư viện dùng để tra cứu trong classloader app đích ---
+# R8 đổi tên class thư viện (vd. kotlin.Unit thành qk2, kotlin.Pair thành xg1)
+# thì nó viết lại LUÔN cả string literal mang tên class đó trong dex của mình.
+# Code hook lại dùng chính chuỗi đó để Class.forName / so sánh getName() trong
+# classloader của APP ĐÍCH (Messenger/TikTok/Zalo/Facebook) — nơi class vẫn mang
+# tên gốc — nên tra cứu gãy im lặng: Messenger 37→30 hook, TikTok FeedFilter /
+# SettingsEntry, Facebook ContextualDownloadHook, Zalo InboxFeature cùng gãy.
+# Chỉ giữ TÊN là đủ (-keepnames): giữ cả method/field (-keep) là thừa, vì code
+# của mình không gọi method nào của các class này, chỉ cần tên khớp với bên đích.
+-keepnames class kotlin.Unit
+-keepnames class kotlin.jvm.functions.Function0
+-keepnames class kotlin.jvm.functions.Function1
+-keepnames class kotlin.Pair
+-keepnames class androidx.recyclerview.widget.RecyclerView$Adapter
+-keepnames class androidx.recyclerview.widget.RecyclerView
+
 # --- (c) Class cấu hình/tùy chọn đọc qua reflection hoặc theo tên ---
 # Zalo: Tweaks/SettingsStore/HookConfig/FrameworkConfig/ConfigSnapshot/
 # TweakStore/ModulePreferences — cờ hook + snapshot đọc/ghi qua

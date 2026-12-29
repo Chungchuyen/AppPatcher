@@ -91,6 +91,17 @@ final class DownloadFormat {
                 }
             }
         } else if (matches(head, length, 4, "ftyp")) {
+            if (kind == Kind.VIDEO) {
+                // MP4 chỉ có tiếng vẫn bắt đầu bằng ftyp. Major brand "M4A " là của
+                // file chỉ có audio — loại ngay để save() thử URL khác.
+                if (matches(head, length, 8, "M4A ")) return null;
+                // Nếu toàn bộ box moov nằm trong head mà không có trak video nào thì
+                // chắc chắn file không có hình. Moov nằm ngoài head (file chưa
+                // faststart, moov ở cuối file) thì không kết luận được, để khâu kiểm
+                // tra track sau khi tải quyết định.
+                Boolean video = videoTrackInHead(head, length);
+                if (video != null && !video) return null;
+            }
             return kind == Kind.AUDIO ? new Format("audio/mp4", "m4a") : new Format("video/mp4", "mp4");
         } else if (kind == Kind.AUDIO) {
             if (matches(head, length, 0, "ID3") || (length >= 2 && (head[0] & 255) == 255
@@ -110,5 +121,52 @@ final class DownloadFormat {
         if (offset + value.length() > length) return false;
         for (int i = 0; i < value.length(); i++) if ((bytes[offset + i] & 255) != value.charAt(i)) return false;
         return true;
+    }
+
+    /**
+     * Trong head: tìm box moov rồi xem các handler "hdlr" của nó có loại "vide" không.
+     * Trả về true nếu chắc chắn có video, false nếu chắc chắn không có video,
+     * null nếu không kết luận được (không thấy moov, hoặc moov tràn khỏi head).
+     * Chỉ dùng để loại sớm file chỉ có tiếng; trường hợp chưa rõ vẫn trả về
+     * video/mp4 như cũ và để khâu kiểm tra sau khi tải quyết định.
+     */
+    private static Boolean videoTrackInHead(byte[] head, int length) {
+        int moov = indexOf(head, length, 0, "moov");
+        if (moov < 4) return null;
+        long moovSize = boxSize(head, moov - 4, length);
+        if (moovSize < 8 || moov - 4 + moovSize > length) return null;
+        int moovEnd = (int) (moov - 4 + moovSize);
+        boolean sawHandler = false;
+        int from = moov + 4;
+        while (true) {
+            int hdlr = indexOf(head, moovEnd, from, "hdlr");
+            if (hdlr < 0 || hdlr + 20 > moovEnd) break;
+            sawHandler = true;
+            // Box hdlr: size(4) + type(4) + version/flags(4) + pre_defined(4) + handler_type(4).
+            if (head[hdlr + 16] == 'v' && head[hdlr + 17] == 'i'
+                    && head[hdlr + 18] == 'd' && head[hdlr + 19] == 'e') return Boolean.TRUE;
+            from = hdlr + 4;
+        }
+        return sawHandler ? Boolean.FALSE : null;
+    }
+
+    private static int indexOf(byte[] bytes, int length, int from, String value) {
+        outer:
+        for (int i = from; i + value.length() <= length; i++) {
+            for (int j = 0; j < value.length(); j++) {
+                if ((bytes[i + j] & 255) != value.charAt(j)) continue outer;
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    /** Kích thước box MP4 tại offset; -1 khi không đọc được hoặc box tràn khỏi head. */
+    private static long boxSize(byte[] bytes, int offset, int length) {
+        if (offset + 8 > length) return -1;
+        long size = ((bytes[offset] & 255L) << 24) | ((bytes[offset + 1] & 255L) << 16)
+                | ((bytes[offset + 2] & 255L) << 8) | (bytes[offset + 3] & 255L);
+        if (size == 1 || size == 0) return -1; // largesize 64-bit hoặc kéo dài tới cuối file
+        return size;
     }
 }

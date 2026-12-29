@@ -89,14 +89,18 @@ public final class MessengerModule extends XposedModule {
             return;
         }
         int aiHooks = 0;
+        // v1.4.3: giữ lại lỗi AiFab để báo tên nhóm + loại exception về
+        // chẩn đoán (trước đây chỉ log, mà log đi vào hư không).
+        Throwable aiFabFailure = null;
         boolean hideAi = MessengerConfig.bundle().getBoolean("messenger_hide_ai", true);
         if (hideAi) {
             try {
                 aiHooks = MessengerAiFabHooks.install(app.getClassLoader(), build);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                aiFabFailure = failure;
                 XposedBridge.log("AppPatcher Messenger: AI FAB hook unavailable");
             }
         }
-        MessengerPrivacyHooks.install(app, app.getClassLoader(), aiHooks, build);
+        MessengerPrivacyHooks.install(app, app.getClassLoader(), aiHooks, build, aiFabFailure);
     }
 }

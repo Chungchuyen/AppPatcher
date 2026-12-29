@@ -193,6 +193,16 @@ final class ReactionEmojiDialog {
         try {
             Integer container = themeColorOrNull(themed, R.attr.colorPrimaryContainer);
             Integer onContainer = themeColorOrNull(themed, R.attr.colorOnPrimaryContainer);
+            // B2: 2 attr trên đã gán rõ trong Theme.ZaloPatch (sáng/tối). Chỉ
+            // dự phòng khi theme thiếu chúng (vd đổi parent lần nữa): dùng
+            // surfaceVariant/onSurface để nút "+" không bao giờ mất nền pill
+            // + màu chữ nữa. Vẫn return sớm nếu cả dự phòng cũng thiếu.
+            if (container == null) {
+                container = themeColorOrNull(themed, R.attr.colorSurfaceVariant);
+            }
+            if (onContainer == null) {
+                onContainer = themeColorOrNull(themed, R.attr.colorOnSurface);
+            }
             if (container == null || onContainer == null) {
                 return;
             }

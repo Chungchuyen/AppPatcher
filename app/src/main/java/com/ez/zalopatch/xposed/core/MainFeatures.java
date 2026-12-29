@@ -67,11 +67,40 @@ public final class MainFeatures {
     private static final String FEATURE_RUNTIME_DISCOVERY = "runtime_discovery";
     private static final String FEATURE_SYMBOL_PROBE = "symbol_probe";
     private static final String FEATURE_SYMBOL_FALLBACK = "symbol_fallback";
+    // v1.4.3: chẩn đoán cold start — xem SelfCheck, không dùng XpLog.i vì
+    // log info đã tắt hẳn từ v1.3.0 (XpLog.i là no-op).
+    private static final String FEATURE_COLD_START = "cold_start";
 
     private MainFeatures() {
     }
 
+    /**
+     * v1.4.3: toàn bộ quá trình cài feature chạy trên luồng nền
+     * {@code zalopatch-features} (xem ModuleBootstrap), không còn trên main
+     * thread. Wrapper này chỉ đo thời gian cài đặt lúc cold start để đối
+     * chiếu với thời điểm cuộc gọi đến khi chẩn đoán lỗi mất mic.
+     */
     public static void start(ClassLoader classLoader, boolean mainProcess) {
+        long started = System.nanoTime();
+        try {
+            startInternal(classLoader, mainProcess);
+            long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
+            SelfCheckRegistry.markStatus(FEATURE_COLD_START, "ok", "MainFeatures.start",
+                    "cold-start install " + elapsedMs + "ms"
+                            + " mainProcess=" + mainProcess
+                            + " (chạy nền, main thread rảnh từ lúc Application#attach)",
+                    "");
+        } catch (Throwable throwable) {
+            long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
+            SelfCheckRegistry.markStatus(FEATURE_COLD_START, "failed", "MainFeatures.start",
+                    "cold-start install threw after " + elapsedMs + "ms",
+                    throwable.getClass().getSimpleName()
+                            + (throwable.getMessage() == null ? "" : ": " + throwable.getMessage()));
+            XpLog.e("ZaloPatch: cold-start install failed", throwable);
+        }
+    }
+
+    private static void startInternal(ClassLoader classLoader, boolean mainProcess) {
         Context context = HookConfig.resolveFallbackContextForHooks();
         if (mainProcess) {
             RuntimeEnvironmentReporter.report(context);

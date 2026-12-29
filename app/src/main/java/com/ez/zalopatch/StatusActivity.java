@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -21,6 +22,8 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.widget.Toolbar;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -438,6 +441,21 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(depth > 0);
+        }
+        if (depth > 0) {
+            // AppCompat Toolbar không giữ tint cho icon điều hướng: nút quay lại
+            // chỉ xuất hiện khi setDisplayHomeAsUpEnabled(true) ở trên
+            // (applyChrome chạy lúc depth 0 nên chưa có icon để tô), vì vậy tô
+            // lại đúng lúc icon tồn tại, bằng accent hiện tại.
+            Toolbar toolbar = findViewById(R.id.zp_toolbar);
+            if (toolbar != null) {
+                Drawable navIcon = toolbar.getNavigationIcon();
+                if (navIcon != null) {
+                    Drawable tinted = DrawableCompat.wrap(navIcon).mutate();
+                    DrawableCompat.setTint(tinted, ZpUiTheme.read(this).accent);
+                    toolbar.setNavigationIcon(tinted);
+                }
+            }
         }
         Fragment fragment = getSupportFragmentManager()
                 .findFragmentById(R.id.zp_settings_content);

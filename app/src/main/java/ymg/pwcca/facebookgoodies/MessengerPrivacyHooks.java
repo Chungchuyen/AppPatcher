@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -40,6 +41,11 @@ final class MessengerPrivacyHooks {
     private final AtomicInteger inboxAdsRemoved = new AtomicInteger();
     private final AtomicInteger summaryHidden = new AtomicInteger();
     private final AtomicInteger errors = new AtomicInteger();
+    /** v1.4.3: chi tiết lỗi từng nhóm hook ("Nhóm: LoạiException: message"),
+     *  để màn hình chẩn đoán hiện được tên nhóm lỗi — XposedBridge.log()
+     *  trong shim de.robv.android.xposed là hàm rỗng nên log lỗi đi vào
+     *  hư không, muốn biết nhóm nào lỗi phải đọc logcat. */
+    private final ArrayList<String> errorDetails = new ArrayList<>();
     private volatile String lastReport;
     private volatile String lastConfig;
     private int aiHooks;
@@ -54,10 +60,15 @@ final class MessengerPrivacyHooks {
     private MessengerMessageBorders messageBorders;
     private MessengerChatMenu chatMenu;
 
-    static void install(Context app, ClassLoader loader, int aiHooks, MessengerBuild build) {
+    static void install(Context app, ClassLoader loader, int aiHooks, MessengerBuild build,
+            Throwable aiFabFailure) {
         MessengerPrivacyHooks hooks = new MessengerPrivacyHooks();
         hooks.aiHooks = aiHooks;
         hooks.appContext = app;
+        // v1.4.3: AiFab hỏng trước đây không được đếm vào errors lẫn ghi
+        // chi tiết — MessengerModule bắt lỗi rồi chỉ log (log đi vào hư
+        // không). Ghi như mọi nhóm hook khác để số Lỗi khớp tên nhóm hiện.
+        if (aiFabFailure != null) hooks.recordError("AiFab", aiFabFailure);
         hooks.refresh(app);
         XposedBridge.log("FacebookGoodies: Messenger privacy enabled seen=" + hooks.seen
                 + " localRead=" + hooks.localRead + " markers=" + hooks.markers
@@ -73,7 +84,7 @@ final class MessengerPrivacyHooks {
             hooks.readControls.setDiagnosticsListener(hooks::scheduleReport);
             hooks.readControls.install();
         } catch (Throwable failure) {
-            hooks.errors.incrementAndGet();
+            hooks.recordError("ReadControls", failure);
             hooks.readControls = null;
             XposedBridge.log("FacebookGoodies: Messenger read controls unavailable: "
                     + failure.getClass().getSimpleName());
@@ -85,7 +96,7 @@ final class MessengerPrivacyHooks {
                 hooks.messageBorders.setDiagnosticsListener(hooks::scheduleReport);
                 hooks.messageBorders.install();
             } catch (Throwable failure) {
-                hooks.errors.incrementAndGet();
+                hooks.recordError("MessageBorders", failure);
                 hooks.messageBorders = null;
                 XposedBridge.log("FacebookGoodies: Messenger message borders unavailable: "
                         + failure.getClass().getSimpleName());
@@ -95,7 +106,7 @@ final class MessengerPrivacyHooks {
                 hooks.chatMenu.setDiagnosticsListener(hooks::scheduleReport);
                 hooks.chatMenuHooks = hooks.chatMenu.install();
             } catch (Throwable failure) {
-                hooks.errors.incrementAndGet();
+                hooks.recordError("ChatMenu", failure);
                 hooks.chatMenu = null;
                 XposedBridge.log("FacebookGoodies: Messenger chat menu unavailable: "
                         + failure.getClass().getSimpleName());
@@ -115,6 +126,24 @@ final class MessengerPrivacyHooks {
         // một lần gửi sau 800ms) và khi activity Messenger pause, để nút
         // "Làm mới" trong AppPatcher đọc được số mới thay vì số đóng băng
         // lúc cài hook (C1).
+    }
+
+    /** v1.4.3: một nhóm hook lỗi thì đếm như trước, cộng thêm một dòng
+     *  "TênNhóm: LoạiException: message ngắn" vào errorDetails để báo về
+     *  chẩn đoán. Message cắt ở 120 ký tự, trùng dòng thì không ghi lại. */
+    private void recordError(String group, Throwable failure) {
+        errors.incrementAndGet();
+        String message = failure.getMessage();
+        if (message != null) {
+            message = message.replace('\n', ' ').replace('\r', ' ');
+            if (message.length() > 120) message = message.substring(0, 120) + "…";
+        }
+        String detail = group + ": " + failure.getClass().getSimpleName()
+                + (message == null || message.isEmpty() ? "" : ": " + message);
+        synchronized (errorDetails) {
+            if (!errorDetails.contains(detail) && errorDetails.size() < 20) errorDetails.add(detail);
+        }
+        scheduleReport();
     }
 
     /** Gộp nhiều sự kiện bộ đếm thành một lần gửi chẩn đoán. */
@@ -177,6 +206,18 @@ final class MessengerPrivacyHooks {
                 + (readControls == null ? 0 : readControls.errorCount())
                 + (messageBorders == null ? 0 : messageBorders.errorCount())
                 + (chatMenu == null ? 0 : chatMenu.errorCount()));
+        // v1.4.3: kèm danh sách "Nhóm: LoạiException: ..." để màn hình
+        // chẩn đoán hiện tên nhóm lỗi thay vì chỉ số đếm. Đọc prefs hỏng
+        // (đã cộng 1 vào errors ở trên, nhưng provider trước đây bỏ qua
+        // cờ configFailed) cũng ghi một dòng để số Lỗi khớp với danh sách.
+        // Lỗi nội bộ trong ReadControls/MessageBorders/ChatMenu chỉ cộng
+        // vào số đếm (errorCount) nên danh sách có thể ngắn hơn số Lỗi.
+        ArrayList<String> details;
+        synchronized (errorDetails) { details = new ArrayList<>(errorDetails); }
+        if (MessengerConfig.lastReadFailed()) {
+            details.add(0, "Config: không đọc được remote preferences");
+        }
+        if (!details.isEmpty()) status.putStringArrayList("errorDetails", details);
         // Chỉ gửi bộ đếm khi số liệu đổi so với lần gửi trước (dedup bằng
         // fingerprint); gọi theo sự kiện/pause, không định kỳ.
         String fingerprint = status.toString();
@@ -250,7 +291,7 @@ final class MessengerPrivacyHooks {
             });
             XposedBridge.log("FacebookGoodies: Messenger seen hooks installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            errors.incrementAndGet();
+            recordError("Seen", failure);
             XposedBridge.log("FacebookGoodies: Messenger seen hook unavailable: " + failure.getClass().getSimpleName());
         }
     }
@@ -297,7 +338,7 @@ final class MessengerPrivacyHooks {
             }
             XposedBridge.log("FacebookGoodies: Messenger typing hooks installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            errors.incrementAndGet();
+            recordError("Typing", failure);
             XposedBridge.log("FacebookGoodies: Messenger typing hook unavailable: " + failure.getClass().getSimpleName());
         }
     }
@@ -348,7 +389,7 @@ final class MessengerPrivacyHooks {
             }
             XposedBridge.log("FacebookGoodies: Messenger story seen hooks installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            errors.incrementAndGet();
+            recordError("StorySeen", failure);
             XposedBridge.log("FacebookGoodies: Messenger story seen hook unavailable: " + failure.getClass().getSimpleName());
         }
     }
@@ -358,7 +399,7 @@ final class MessengerPrivacyHooks {
             presenceHooks = MessengerPresenceHooks.install(loader, () -> presence, presenceBlocked);
             XposedBridge.log("FacebookGoodies: Messenger presence hooks=" + presenceHooks);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            errors.incrementAndGet();
+            recordError("Presence", failure);
             XposedBridge.log("FacebookGoodies: Messenger presence hook unavailable: "
                     + failure.getClass().getSimpleName());
         }
@@ -369,7 +410,7 @@ final class MessengerPrivacyHooks {
             inboxAdHook = MessengerInboxAds.install(loader, build, () -> inboxAds, inboxAdsRemoved);
             XposedBridge.log("FacebookGoodies: Messenger inbox ads hook installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            errors.incrementAndGet();
+            recordError("InboxAds", failure);
             XposedBridge.log("FacebookGoodies: Messenger inbox ads hook unavailable: "
                     + failure.getClass().getSimpleName());
         }
@@ -380,7 +421,7 @@ final class MessengerPrivacyHooks {
             summaryHooks = MessengerAiSummary.install(loader, build, () -> aiSummary, summaryHidden);
             XposedBridge.log("FacebookGoodies: Messenger AI summary hooks=" + summaryHooks);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            errors.incrementAndGet();
+            recordError("AiSummary", failure);
             XposedBridge.log("FacebookGoodies: Messenger AI summary hook unavailable: "
                     + failure.getClass().getSimpleName());
         }
@@ -401,7 +442,7 @@ final class MessengerPrivacyHooks {
                 });
                 installedHooks.incrementAndGet();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                errors.incrementAndGet();
+                recordError("InstantButton " + name, failure);
                 XposedBridge.log("FacebookGoodies: Messenger Instant button hook unavailable: "
                         + name + " " + failure.getClass().getSimpleName());
             }

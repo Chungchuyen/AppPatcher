@@ -225,9 +225,11 @@ final class DexKitFamilyResolver {
                 if (!DexKitScanTransport.waitForQuietWindow(appContext)) {
                     SelfCheckRegistry.markStatus(FEATURE_OVERLAY, "stale",
                             "family scan deferred", "no quiet window this process; "
-                                    + "retries at the next cold start", "");
+                                    + "retries at the next cold start; "
+                                    + DexKitScanTransport.lastCallSummary(), "");
                     SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale",
-                            "family scan deferred", "no quiet window this process", "");
+                            "family scan deferred", "no quiet window this process; "
+                                    + DexKitScanTransport.lastCallSummary(), "");
                     return;
                 }
                 runScan(appContext, host, previous, exact, fallback);
@@ -256,6 +258,16 @@ final class DexKitFamilyResolver {
         for (int retry = 0; claim != null && !claim.getBoolean("allowed", false)
                 && claim.getString("reason", "").contains("already in progress")
                 && retry < CLAIM_RETRIES; retry++) {
+            // v1.4.3: cuộc gọi có thể đến trong lúc chờ slot scan (mỗi lần chờ
+            // 45s) — bỏ scan luôn thay vì chờ tiếp rồi quét đè lên cuộc gọi.
+            if (DexKitScanTransport.callAudioActive(context)) {
+                claimResult.close();
+                SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale",
+                        "scan deferred",
+                        "call started while waiting for scan slot; "
+                                + DexKitScanTransport.lastCallSummary(), "");
+                return;
+            }
             claimResult.close();
             // A sibling process may have died holding the slot. The TTL releases it, so a
             // bounded wait-and-retry is enough; without it this process has already spent its
@@ -449,9 +461,23 @@ final class DexKitFamilyResolver {
                 extended.putAll(previous.extended);
             }
             anchorStatus = new LinkedHashMap<>();
+            // v1.4.3: hủy việc quét đang chờ khi cuộc gọi đến. Query native
+            // đang chạy có thể không dừng ngay (bỏ qua interrupt) nhưng kết
+            // quả của nó sẽ bị bỏ, không merge vào cache; pool sẽ shutdown
+            // ở finally như cũ.
+            Runnable cancelScanWork = () -> {
+                for (Future<FamilyOutcome> future : futures.values()) {
+                    if (future != null) future.cancel(true);
+                }
+                for (Future<DexKitBridgeRunner.QueryResult> extra
+                        : Arrays.asList(seenFut, sugFut, itemFut)) {
+                    if (extra != null) extra.cancel(true);
+                }
+            };
             for (String family : DexKitFamilyState.FAMILIES) {
                 if (!pending.contains(family)) continue;
                 if (DexKitScanTransport.callAudioActive(context)) {
+                    cancelScanWork.run();
                     return new ColdScanOutput(null, null, null, null, "call_active",
                             "call started during scan", (System.nanoTime() - started) / 1000000L);
                 }
@@ -462,6 +488,15 @@ final class DexKitFamilyResolver {
                     Map<String, String> errStatus = new LinkedHashMap<>();
                     errStatus.put("symbols." + family + ".query", "query_error");
                     outcome = new FamilyOutcome(new LinkedHashMap<>(), errStatus, null, "query_error");
+                }
+                // v1.4.3: cuộc gọi có thể bắt đầu TRONG LÚC chờ query của family
+                // này xong (futures.get().get() chặn luồng) — kết quả vừa chạy
+                // xong phải bỏ, không merge vào cache, và hủy các family còn lại.
+                if (DexKitScanTransport.callAudioActive(context)) {
+                    cancelScanWork.run();
+                    return new ColdScanOutput(null, null, null, null, "call_active",
+                            "call started while waiting for family " + family,
+                            (System.nanoTime() - started) / 1000000L);
                 }
                 if ("zinstant".equals(family)) {
                     if (outcome.pilotEntry() != null) {
@@ -927,8 +962,12 @@ final class DexKitFamilyResolver {
             // v1.3.8: a call started mid-scan — not a failure, so do not
             // record one and do not poison the scan budget; keep the
             // previous cache and retry at the next cold start.
+            // v1.4.3: ghi thêm thời gian scan đã chạy + lúc cuộc gọi đến để
+            // đối chiếu với thời điểm MainFeatures.start (hàng cold_start).
             SelfCheckRegistry.markStatus(FEATURE_SCAN, "stale", "scan deferred",
-                    "call started during scan; cache kept, retries at the next cold start", "");
+                    "call started during scan (" + out.errorDetail() + "); scan đã chạy "
+                            + out.durationMs() + "ms rồi dừng; cache kept, retries at the "
+                            + "next cold start; " + DexKitScanTransport.lastCallSummary(), "");
             return;
         }
         if (!out.errorKind().isEmpty()) {
