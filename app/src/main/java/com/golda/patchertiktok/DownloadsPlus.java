@@ -182,7 +182,8 @@ public final class DownloadsPlus {
                         if (job == null) {
                             original(action, owner, args);
                         } else {
-                            submitted.set(download(activity, info, key, job, fallbacks.get(which)));
+                            submitted.set(download(activity, info, key, job,
+                                    Collections.singletonList(fallbacks.get(which))));
                         }
                     },
                     () -> { if (!submitted.get()) ACTIVE.remove(key); });
@@ -249,7 +250,8 @@ public final class DownloadsPlus {
                     info.author.isEmpty() ? null : "@" + info.author, rows,
                     which -> {
                         if (which >= 0 && which < jobs.size())
-                            submitted.set(download(activity, info, id, jobs.get(which), fallbacks.get(which)));
+                            submitted.set(download(activity, info, id, jobs.get(which),
+                                    Collections.singletonList(fallbacks.get(which))));
                     },
                     () -> {
                         if (!submitted.get()) ACTIVE.remove(id);
