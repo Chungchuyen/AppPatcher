@@ -159,12 +159,14 @@ public final class DownloadsPlus {
         }
         List<DownloadSheet.Row> rows = new ArrayList<>();
         List<List<DownloadModels.Item>> jobs = new ArrayList<>();
-        if (!options(post, photo, rows, jobs)) return;
+        List<List<DownloadModels.Item>> fallbacks = new ArrayList<>();
+        if (!options(post, photo, rows, jobs, fallbacks)) return;
         // TikTok's own download stays one tap away: its photo picker, slideshow video and watermark.
         rows.add(new DownloadSheet.Row(I18n.get(photo ? I18n.S.DL_PICK_PHOTOS : I18n.S.DL_ORIGINAL),
                 I18n.get(photo ? I18n.S.DL_PICK_PHOTOS_DESC : I18n.S.DL_ORIGINAL_DESC),
                 Glyph.Kind.DOWNLOAD, DownloadSheet.APP_TILE, false));
         jobs.add(null);
+        fallbacks.add(Collections.emptyList());
         Method action = call.method instanceof Method ? (Method) call.method : null;
         Object owner = call.thisObject;
         Object[] args = call.args.clone();
@@ -180,7 +182,7 @@ public final class DownloadsPlus {
                         if (job == null) {
                             original(action, owner, args);
                         } else {
-                            submitted.set(download(activity, info, key, job));
+                            submitted.set(download(activity, info, key, job, fallbacks.get(which)));
                         }
                     },
                     () -> { if (!submitted.get()) ACTIVE.remove(key); });
@@ -192,7 +194,7 @@ public final class DownloadsPlus {
 
     /** The photos, or each video quality, then the sound, as sheet rows with their jobs. False without media. */
     private static boolean options(Object post, boolean photo, List<DownloadSheet.Row> rows,
-            List<List<DownloadModels.Item>> jobs) {
+            List<List<DownloadModels.Item>> jobs, List<List<DownloadModels.Item>> fallbacks) {
         if (photo) {
             List<DownloadModels.Item> pictures = DownloadModels.photos(DownloadModels.photoImages(post));
             if (pictures.isEmpty()) return false;
@@ -202,6 +204,7 @@ public final class DownloadsPlus {
                             : DownloadFormat.dimensions(pictures.get(0).width, pictures.get(0).height),
                     Glyph.Kind.IMAGE, DownloadSheet.PHOTO_TILE, false));
             jobs.add(pictures);
+            fallbacks.add(Collections.emptyList());
         } else {
             List<DownloadModels.Item> videos = DownloadModels.videos(post);
             if (videos.isEmpty()) return false;
@@ -211,6 +214,9 @@ public final class DownloadsPlus {
                         DownloadFormat.size(video.bytes, video.estimated), Glyph.Kind.PLAY,
                         DownloadSheet.VIDEO_TILE, i == 0 && videos.size() > 1));
                 jobs.add(Collections.singletonList(video));
+                // videos đã xếp chất lượng giảm dần: bản thấp hơn là dự phòng
+                // khi bản đã chọn tải hỏng (video dài, mạng chậm).
+                fallbacks.add(videos.subList(i + 1, videos.size()));
             }
         }
         DownloadModels.Item audio = DownloadModels.audio(post);
@@ -218,6 +224,7 @@ public final class DownloadsPlus {
             rows.add(new DownloadSheet.Row(I18n.get(I18n.S.DL_AUDIO), DownloadFormat.size(audio.bytes, false),
                     Glyph.Kind.NOTE, DownloadSheet.AUDIO_TILE, false));
             jobs.add(Collections.singletonList(audio));
+            fallbacks.add(Collections.emptyList());
         }
         return true;
     }
@@ -231,8 +238,9 @@ public final class DownloadsPlus {
         if (id.isEmpty() || "null".equals(id) || ACTIVE.contains(id)) return false;
         List<DownloadSheet.Row> rows = new ArrayList<>();
         List<List<DownloadModels.Item>> jobs = new ArrayList<>();
+        List<List<DownloadModels.Item>> fallbacks = new ArrayList<>();
         boolean photo = !DownloadModels.photoImages(post).isEmpty();
-        if (!options(post, photo, rows, jobs)) return false;
+        if (!options(post, photo, rows, jobs, fallbacks)) return false;
         DownloadName.Info info = info(post, id);
         AtomicBoolean submitted = new AtomicBoolean();
         ACTIVE.add(id);
@@ -240,7 +248,8 @@ public final class DownloadsPlus {
             DownloadSheet.show(activity, I18n.get(photo ? I18n.S.DL_TITLE_PHOTOS : I18n.S.DL_TITLE),
                     info.author.isEmpty() ? null : "@" + info.author, rows,
                     which -> {
-                        if (which >= 0 && which < jobs.size()) submitted.set(download(activity, info, id, jobs.get(which)));
+                        if (which >= 0 && which < jobs.size())
+                            submitted.set(download(activity, info, id, jobs.get(which), fallbacks.get(which)));
                     },
                     () -> {
                         if (!submitted.get()) ACTIVE.remove(id);
@@ -295,6 +304,16 @@ public final class DownloadsPlus {
 
     /** Returns false before consuming TikTok's action if the bounded job queue is full. */
     private static boolean download(Context context, DownloadName.Info info, String key, List<DownloadModels.Item> choices) {
+        return download(context, info, key, choices, null);
+    }
+
+    /**
+     * {@code fallbacks} chạy song song với {@code choices}: khi bản đã chọn
+     * tải hỏng thì thử lần lượt các rendition thấp hơn của nó (danh sách đã
+     * xếp chất lượng giảm dần), rồi báo rõ là đã lưu ở chất lượng thấp hơn.
+     */
+    private static boolean download(Context context, DownloadName.Info info, String key, List<DownloadModels.Item> choices,
+            List<List<DownloadModels.Item>> fallbacks) {
         Context app = context.getApplicationContext();
         if (app == null) return false;
         List<DownloadModels.Item> items = new ArrayList<>(choices);
@@ -303,20 +322,36 @@ public final class DownloadsPlus {
         try {
             WORKER.execute(Safe.run("downloads", () -> {
                 int saved = 0;
+                boolean lowerQuality = false;
+                boolean noVideo = false;
                 try {
                     for (int i = 0; i < items.size(); i++) {
-                        if (MediaDownload.save(app, items.get(i), info, batch, i + 1, items.size(), now)) saved++;
+                        DownloadModels.Item item = items.get(i);
+                        boolean ok = MediaDownload.save(app, item, info, batch, i + 1, items.size(), now);
+                        noVideo |= MediaDownload.lastNoVideo;
+                        if (!ok && fallbacks != null && i < fallbacks.size()) {
+                            for (DownloadModels.Item lower : fallbacks.get(i)) {
+                                if (MediaDownload.save(app, lower, info, batch, i + 1, items.size(), now)) {
+                                    ok = true;
+                                    lowerQuality = true;
+                                    break;
+                                }
+                                noVideo |= MediaDownload.lastNoVideo;
+                            }
+                        }
+                        if (ok) saved++;
                     }
                 } catch (Throwable ignored) {
                 } finally {
                     ACTIVE.remove(key);
                     String message;
                     if (saved == items.size()) {
-                        message = I18n.get(I18n.S.DL_SAVED) + " " + MediaDownload.target(items.get(0).kind, info, now).path;
+                        message = I18n.get(lowerQuality ? I18n.S.DL_LOWER_QUALITY : I18n.S.DL_SAVED)
+                                + " " + MediaDownload.target(items.get(0).kind, info, now).path;
                     } else if (saved == 0) {
                         // Hết URL mà không có hình: báo rõ để người dùng thử Tải gốc
                         // (đã xác nhận tải gốc vẫn có hình), thay vì lỗi chung chung.
-                        message = MediaDownload.lastNoVideo
+                        message = noVideo
                                 ? I18n.get(I18n.S.DL_NO_VIDEO) : I18n.get(I18n.S.DL_FAILED);
                     } else {
                         message = String.format(Locale.ROOT, I18n.get(I18n.S.DL_PARTIAL), saved, items.size());

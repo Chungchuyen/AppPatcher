@@ -90,7 +90,7 @@ final class I18n {
         EXTRA_COMMENT_MEDIA, EXTRA_COMMENT_MEDIA_DESC, EXTRA_COMMENT_TOOLS, EXTRA_CHAT_ARCHIVE,
         EXTRA_BACKGROUND_PLAY, EXTRA_AUTO_SCROLL, EXTRA_AUTO_SCROLL_DESC, EXTRA_FEED_DATE,
         ACCOUNT_TOOLS, REPOST_PURGE_HINT, BLOCK_HOLD_REPOST, BLOCK_HOLD_REPOST_DESC,
-        CANCEL
+        CANCEL, DL_LOWER_QUALITY
     }
 
     private static final String[] VIETNAMESE = {
@@ -198,7 +198,8 @@ final class I18n {
             "Lưu bình luận vào Yêu thích và nhấn giữ nút đánh dấu để xem thêm tuỳ chọn.", "Bình luận đa phương tiện", "Thoại, Live Photos và trả lời bằng máy ảnh.", "Sắp xếp và phản ứng bình luận",
             "Lưu trữ chat", "Phát nền", "Tự cuộn của TikTok", "Hiện tuỳ chọn tự cuộn của chính TikTok trong menu video.",
             "Ngày trong bảng tin", "Quản lý tài khoản", "Xem số lượng trước khi xác nhận. Không thể hoàn tác.", "Chặn đăng lại khi nhấn giữ",
-            "Nhấn giữ trái tim không mở menu đăng lại. Bạn vẫn đăng lại được từ Chia sẻ.", "Huỷ"
+            "Nhấn giữ trái tim không mở menu đăng lại. Bạn vẫn đăng lại được từ Chia sẻ.", "Huỷ",
+            "Đã lưu ở chất lượng thấp hơn vào"
     };
 
     private I18n() { }

@@ -27,6 +27,11 @@ final class MediaDownload {
     static final int PLACE_DOWNLOAD = 1;
     static final int PLACE_DCIM = 2;
 
+    /** Số lần thử tối đa cho một URL (lần đầu + nối tiếp). */
+    private static final int MAX_ATTEMPTS = 3;
+    /** Chỉ dừng tải khi quá lâu không đọc được byte nào (reset mỗi lần đọc được). */
+    private static final long STALL_TIMEOUT_MS = 5 * 60_000;
+
     static final class Target {
         final Uri collection;
         final String path;
@@ -49,54 +54,115 @@ final class MediaDownload {
             try {
                 saveUrl(context.getContentResolver(), item, url, info, batch, index, count, now);
                 return true;
-            } catch (Exception ignored) { }
+            } catch (Exception e) {
+                // Trước đây nuốt lỗi im lặng nên tải video lớn hỏng mà log không
+                // có gì. Ghi rõ loại lỗi + lý do để lần sau nhìn patcher.log là biết.
+                RuntimeLog.log("download failed: " + e.getClass().getSimpleName() + ": " + e.getMessage()
+                        + " (" + hostOf(url) + ")");
+            }
         }
-        if (lastNoVideo) RuntimeLog.log("download all urls rejected: no video track");
+        if (lastNoVideo) RuntimeLog.log("download failed: all urls rejected, no video track");
         return false;
     }
 
     private static void saveUrl(ContentResolver resolver, DownloadModels.Item item, String url,
             DownloadName.Info info, String batch, int index, int total, long now) throws IOException {
         DownloadFormat.Kind kind = item.kind;
-        HttpURLConnection connection = null;
+        long limit = kind == DownloadFormat.Kind.PHOTO ? 64L << 20 : 2L << 30;
         Uri row = null;
         boolean published = false;
+        IOException lastFailure = null;
         try {
-            connection = open(url);
-            long length = connection.getContentLengthLong();
-            long limit = kind == DownloadFormat.Kind.PHOTO ? 64L << 20 : 2L << 30;
-            if (length > limit) throw new IOException("Media too large");
-            try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream(), 64 * 1024)) {
-                // Đọc tới 8 KB đầu để detect() soi được box moov (xem có track video không).
-                input.mark(8192);
-                byte[] head = new byte[8192];
-                int count = 0;
-                while (count < head.length) {
-                    int read = input.read(head, count, head.length - count);
-                    if (read < 0) break;
-                    count += read;
+            // Tải nối tiếp (resume): lần thử sau xin tiếp từ số byte đã ghi
+            // được, thay vì tải lại từ đầu rồi lại gãy ở cùng chỗ.
+            long downloaded = 0;
+            long expected = -1;
+            DownloadFormat.Format format = null;
+            for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+                HttpURLConnection connection = null;
+                try {
+                    connection = open(url, downloaded);
+                    int status = connection.getResponseCode();
+                    long length = connection.getContentLengthLong();
+                    boolean resumed = downloaded > 0 && status == HttpURLConnection.HTTP_PARTIAL;
+                    if (downloaded > 0 && !resumed) {
+                        // Máy chủ không hỗ trợ Range: bỏ phần đã tải, tải lại từ đầu.
+                        RuntimeLog.log("download resume failed: server ignored Range, restarting from scratch: " + hostOf(url));
+                        downloaded = 0;
+                        expected = -1;
+                        format = null;
+                        if (row != null) {
+                            try { resolver.delete(row, null, null); } catch (RuntimeException ignored) { }
+                            row = null;
+                        }
+                    }
+                    if (length > 0) expected = resumed ? downloaded + length : length;
+                    if (expected > limit) throw new IOException("Media too large");
+                    try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream(), 64 * 1024)) {
+                        if (!resumed) {
+                            // Đọc tới 8 KB đầu để detect() soi được box moov (xem có track video không).
+                            input.mark(8192);
+                            byte[] head = new byte[8192];
+                            int count = 0;
+                            while (count < head.length) {
+                                int read = input.read(head, count, head.length - count);
+                                if (read < 0) break;
+                                count += read;
+                            }
+                            input.reset();
+                            format = DownloadFormat.detect(kind, head, count);
+                            if (format == null) throw new IOException("Unknown media container");
+                            RuntimeLog.log("download " + kind + " " + hostOf(url) + " len=" + length
+                                    + " format=" + format.mime + "/" + format.extension);
+                            String name = DownloadName.file(Prefs.text(Prefs.DOWNLOAD_NAME), info, kind, quality(item), index,
+                                    total, batch, format.extension, now, TimeZone.getDefault());
+                            row = pending(resolver, target(kind, info, now), name, format.mime);
+                            if (row == null) throw new IOException("MediaStore insert failed");
+                        }
+                        OutputStream output;
+                        try {
+                            output = resolver.openOutputStream(row, resumed ? "wa" : "w");
+                        } catch (IOException e) {
+                            if (!resumed) throw e;
+                            // Thiết bị không cho ghi nối tiếp vào hàng MediaStore:
+                            // bỏ phần đã tải, tải lại từ đầu ở lần thử sau.
+                            RuntimeLog.log("download append failed, restarting from scratch: " + hostOf(url));
+                            downloaded = 0;
+                            expected = -1;
+                            format = null;
+                            if (row != null) {
+                                try { resolver.delete(row, null, null); } catch (RuntimeException ignored) { }
+                                row = null;
+                            }
+                            lastFailure = e;
+                            continue;
+                        }
+                        if (output == null) throw new IOException("MediaStore stream unavailable");
+                        try (OutputStream out = output) {
+                            downloaded = copy(input, out, downloaded, expected, limit);
+                        }
+                    }
+                    lastFailure = null;
+                    break;
+                } catch (IOException e) {
+                    lastFailure = e;
+                    if (!retryable(e) || attempt == MAX_ATTEMPTS - 1) throw e;
+                    RuntimeLog.log("download attempt failed, retrying with resume from " + downloaded + " bytes: "
+                            + e.getClass().getSimpleName() + ": " + e.getMessage() + " (" + hostOf(url) + ")");
+                } finally {
+                    if (connection != null) {
+                        try { connection.disconnect(); } catch (RuntimeException ignored) { }
+                    }
                 }
-                input.reset();
-                DownloadFormat.Format format = DownloadFormat.detect(kind, head, count);
-                if (format == null) throw new IOException("Unknown media container");
-                RuntimeLog.log("download " + kind + " " + hostOf(url) + " len=" + length
-                        + " format=" + format.mime + "/" + format.extension);
-                String name = DownloadName.file(Prefs.text(Prefs.DOWNLOAD_NAME), info, kind, quality(item), index,
-                        total, batch, format.extension, now, TimeZone.getDefault());
-                row = pending(resolver, target(kind, info, now), name, format.mime);
-                if (row == null) throw new IOException("MediaStore insert failed");
-                try (OutputStream output = resolver.openOutputStream(row, "w")) {
-                    if (output == null) throw new IOException("MediaStore stream unavailable");
-                    copy(input, output, length, limit);
-                }
-                // TikTok có thể trả stream chỉ có tiếng trong vỏ MP4 (ftyp vẫn pass
-                // detect). Kiểm tra track video thật TRƯỚC KHI duyệt file: không có
-                // hình thì xóa hàng chờ và thử URL tiếp theo, không bao giờ báo "Đã lưu".
-                if (kind == DownloadFormat.Kind.VIDEO && !hasVideoTrack(resolver, row)) {
-                    lastNoVideo = true;
-                    RuntimeLog.log("download rejected no video track: " + hostOf(url) + " len=" + length);
-                    throw new IOException("No video track");
-                }
+            }
+            if (lastFailure != null) throw lastFailure;
+            // TikTok có thể trả stream chỉ có tiếng trong vỏ MP4 (ftyp vẫn pass
+            // detect). Kiểm tra track video thật TRƯỚC KHI duyệt file: không có
+            // hình thì xóa hàng chờ và thử URL tiếp theo, không bao giờ báo "Đã lưu".
+            if (kind == DownloadFormat.Kind.VIDEO && !hasVideoTrack(resolver, row)) {
+                lastNoVideo = true;
+                RuntimeLog.log("download failed: rejected, no video track: " + hostOf(url) + " len=" + expected);
+                throw new IOException("No video track");
             }
             ContentValues publish = new ContentValues();
             publish.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -106,13 +172,20 @@ final class MediaDownload {
             if (row != null && !published) {
                 try { resolver.delete(row, null, null); } catch (RuntimeException ignored) { }
             }
-            if (connection != null) {
-                try { connection.disconnect(); } catch (RuntimeException ignored) { }
-            }
         }
     }
 
-    private static HttpURLConnection open(String address) throws IOException {
+    /** Chỉ lỗi giữa chừng mới đáng thử nối tiếp: timeout, đứt kết nối, thiếu byte. */
+    private static boolean retryable(IOException e) {
+        if (e instanceof java.io.InterruptedIOException) return true;
+        String message = e.getMessage();
+        if (message == null) return false;
+        return "Download interrupted".equals(message) || "Incomplete media".equals(message)
+                || message.contains("Connection reset") || message.contains("Broken pipe")
+                || message.contains("Software caused connection abort");
+    }
+
+    private static HttpURLConnection open(String address, long resumeFrom) throws IOException {
         String current = address;
         for (int hop = 0; hop <= 5; hop++) {
             if (!DownloadFormat.webUrl(current)) throw new IOException("Unsupported URL");
@@ -120,12 +193,13 @@ final class MediaDownload {
             boolean accepted = false;
             try {
                 connection.setInstanceFollowRedirects(false);
-                connection.setConnectTimeout(12_000);
-                connection.setReadTimeout(20_000);
+                connection.setConnectTimeout(20_000);
+                connection.setReadTimeout(60_000);
                 connection.setRequestProperty("Accept-Encoding", "identity");
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+                if (resumeFrom > 0) connection.setRequestProperty("Range", "bytes=" + resumeFrom + "-");
                 int status = connection.getResponseCode();
-                if (status == HttpURLConnection.HTTP_OK) {
+                if (status == HttpURLConnection.HTTP_OK || status == HttpURLConnection.HTTP_PARTIAL) {
                     accepted = true;
                     return connection;
                 }
@@ -174,18 +248,28 @@ final class MediaDownload {
         }
     }
 
-    private static void copy(InputStream input, OutputStream output, long expected, long limit) throws IOException {
+    /**
+     * Chép stream vào file, trả về tổng số byte đã ghi (kể cả phần tải từ lần
+     * thử trước). Không còn deadline tổng 10 phút: video lớn trên mạng chậm
+     * được tải bao lâu cũng được, chỉ dừng khi quá {@link #STALL_TIMEOUT_MS}
+     * không đọc được byte nào (đồng hồ reset mỗi lần đọc được).
+     */
+    private static long copy(InputStream input, OutputStream output, long downloaded, long expected, long limit)
+            throws IOException {
         byte[] buffer = new byte[64 * 1024];
-        long total = 0;
-        long deadline = SystemClock.elapsedRealtime() + 10 * 60_000;
+        long total = downloaded;
+        long lastProgress = SystemClock.elapsedRealtime();
         for (int read; (read = input.read(buffer)) >= 0;) {
-            if (Thread.currentThread().isInterrupted() || SystemClock.elapsedRealtime() > deadline)
+            if (Thread.currentThread().isInterrupted()
+                    || SystemClock.elapsedRealtime() - lastProgress > STALL_TIMEOUT_MS)
                 throw new IOException("Download interrupted");
             total += read;
             if (total > limit) throw new IOException("Media too large");
             output.write(buffer, 0, read);
+            lastProgress = SystemClock.elapsedRealtime();
         }
         if (total == 0 || (expected >= 0 && total != expected)) throw new IOException("Incomplete media");
+        return total;
     }
 
     private static String quality(DownloadModels.Item item) {
