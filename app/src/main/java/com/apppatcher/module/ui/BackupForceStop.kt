@@ -766,67 +766,6 @@ private fun listBackupFiles(ctx: Context, treeUri: Uri): List<BackupFileEntry> {
 }
 
 
-/** Chẩn đoán một lần ấn (v1.5.1): bằng chứng máy thật khi TikTok/Zalo
- * còn lệch — gói, đường file, chủ/quyền/context, hash, số khóa bật
- * trên đĩa, tiến trình đang chạy. Không chứa giá trị cấu hình. */
-private fun diagnosticText(ctx: Context): String {
-    val out = StringBuilder("AppPatcher ${BuildConfig.VERSION_NAME}\n")
-    val bridge = ctx.getSharedPreferences(
-        com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
-    val snapshotAt = bridge.getLong(
-        com.apppatcher.module.TikTokSettingsProvider.KEY_SNAPSHOT_AT, 0)
-    val pendingAt = bridge.getLong(
-        com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING_AT, 0)
-    val appliedAt = bridge.getLong(
-        com.apppatcher.module.TikTokSettingsProvider.KEY_APPLIED_AT, 0)
-    fun stamp(at: Long) = if (at == 0L) "chưa có" else
-        SimpleDateFormat("HH:mm:ss dd/MM", Locale.US).format(Date(at))
-    out.append("TikTok bản chụp hook báo về: ${stamp(snapshotAt)} " +
-        "(${bridge.getString(com.apppatcher.module.TikTokSettingsProvider.KEY_SNAPSHOT_PKG, "")})\n")
-    out.append("TikTok khôi phục đang chờ: ${stamp(pendingAt)}, đã áp: ${stamp(appliedAt)}\n")
-    tikTokBridgeSnapshot(ctx)?.let { map ->
-        val defaults = defaultsFor("tiktok")
-        val on = defaults.keys.count { map[it] == true }
-        out.append("TikTok khóa bật trong bản chụp=$on/${defaults.size}\n")
-    } ?: out.append("TikTok bản chụp: CHƯA CÓ (mở TikTok/màn cài đặt TikTok một lần)\n")
-    val (rootOkStage, rootOut) = runSuStage("id; echo ap_root_ok")
-    out.append("root=${if (rootOkStage && rootOut.contains("ap_root_ok")) "ok" else "lỗi"}: ${rootOut.lines().firstOrNull() ?: rootOut}\n")
-    for (pkg in TIKTOK_PACKAGES_B + "com.zing.zalo") {
-        out.append("\n$pkg cài=${installed(ctx, pkg)} tiến trình=" +
-            runningProcesses(pkg).joinToString(",") { it.name }.ifEmpty { "không" } + "\n")
-        if (pkg == "com.zing.zalo") continue
-        val (lsOk, lsOut) = runSuStage(
-            "for base in /data/user/0 /data/data /data/user_de/0; do " +
-                "ls -ld \"\$base/$pkg/shared_prefs\" 2>&1; done; echo ap_ls_done")
-        out.append(if (lsOk) lsOut else "root ls lỗi: $lsOut").append("\n")
-        try {
-            val xml = readTikTokXml(pkg)
-            if (xml == null) out.append("file cấu hình: root đọc được thư mục, file chưa có\n")
-            else {
-                val map = parsePrefsXml(xml)
-                val defaults = defaultsFor("tiktok")
-                val on = defaults.keys.count { map[it] == true }
-                out.append("khóa trên đĩa=${map.size} khóa bật trong danh sách sao lưu=$on\n")
-            }
-        } catch (e: Throwable) {
-            out.append("đọc file lỗi: ${e.message}\n")
-        }
-    }
-    // Log crash Zalo gần nhất (v1.5.2): bằng chứng máy thật khi ẩn tab văng.
-    val (logOk, logOut) = runSuStage(
-        // Video 01/01: grep rộng com.zing.zalo vớ toàn nativeloader/
-        // ActivityManager, tail đẩy stack crash ra khỏi chẩn đoán.
-        "{ logcat -b crash -d -t 300 2>&1; logcat -d -t 5000 2>&1 | " +
-            "grep -E 'FATAL EXCEPTION|AndroidRuntime: Process: com.zing.zalo|Process com.zing.zalo.*has died|am_crash|am_kill.*com.zing.zalo'; " +
-            "ls -lt /data/system/dropbox/ 2>/dev/null | head -n 5; } | tail -n 60; echo ap_log_done",
-        limit = 6000)
-    out.append("\nLog Zalo/AndroidRuntime gần nhất:\n")
-    out.append(if (logOk) logOut.removeSuffix("ap_log_done").trim()
-        .ifEmpty { "(trống)" } else "không đọc được logcat: $logOut")
-    out.append("\n")
-    return out.toString()
-}
-
 // ---------- Giao diện: hai mục riêng trong Cài đặt ----------
 
 private fun <T> runBackground(ctx: Context, work: () -> T,
@@ -977,16 +916,6 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
                     val folder = folderUri
                     if (folder != null) loadRestoreList(folder)
                     else { restoreAfterPick = true; treePicker.launch(null) }
-                }
-            }
-            ArrowRow("Chẩn đoán sao lưu",
-                "Gói, file TikTok trên đĩa, quyền và tiến trình Zalo") {
-                if (!busy) {
-                    busy = true
-                    runBackground(ctx, { diagnosticText(ctx) }) { ok, error ->
-                        busy = false
-                        resultText = ok ?: error
-                    }
                 }
             }
             ArrowRow("Thư mục lưu/khôi phục",
