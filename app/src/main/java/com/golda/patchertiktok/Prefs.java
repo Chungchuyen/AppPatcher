@@ -356,10 +356,24 @@ public final class Prefs {
             SharedPreferences fresh = context.getSharedPreferences(
                     FILE, Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);
             preferences = fresh;
-            read(fresh);
+            // v1.5.1: MODE_MULTI_PROCESS chỉ nạp lại khi mtime/size đổi;
+            // khôi phục ghi tại chỗ có thể giữ nguyên size và mtime cùng
+            // giây nên cache cũ vẫn thắng. Đọc thẳng file XML trên đĩa
+            // (đúng file sao lưu/khôi phục ghi bằng root) rồi cập nhật
+            // FLAGS từ map đó, không qua cache SharedPreferences.
+            java.io.File file = new java.io.File(
+                    new java.io.File(context.getFilesDir().getParentFile(), "shared_prefs"),
+                    FILE + ".xml");
+            if (file.isFile()) {
+                String xml = new String(java.nio.file.Files.readAllBytes(file.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                readMap(com.apppatcher.module.backup.PrefsXml.parse(xml), fresh, false);
+            } else {
+                read(fresh);
+            }
             startSnapshot = snapshot();
             notifyChanged();
-        } catch (RuntimeException ignored) { }
+        } catch (Throwable ignored) { }
     }
 
     static void reloadMaster(Context context) {
@@ -380,7 +394,10 @@ public final class Prefs {
      */
     private static void read(SharedPreferences loaded) {
         SettingsMigration.upgrade(loaded);
-        Map<String, ?> all = loaded.getAll();
+        readMap(loaded.getAll(), loaded, true);
+    }
+
+    private static void readMap(Map<String, ?> all, SharedPreferences loaded, boolean allowRepair) {
         SharedPreferences.Editor repair = null;
         repair = readMaster(all, loaded, repair);
         for (String key : DEFAULTS.keySet()) {
@@ -396,7 +413,9 @@ public final class Prefs {
                 }
             }
         }
-        TEXTS.put(DOUBLE_TAP_ACTION, SettingsMigration.readAction(loaded));
+        Object actionValue = all.get(DOUBLE_TAP_ACTION);
+        TEXTS.put(DOUBLE_TAP_ACTION, SettingsMigration.validAction(actionValue)
+                ? (String) actionValue : all.containsKey(DOUBLE_TAP_ACTION) ? "none" : "like");
         if (all.containsKey(DOUBLE_TAP_ACTION)
                 && !SettingsMigration.validAction(all.get(DOUBLE_TAP_ACTION))) {
             if (repair == null) repair = loaded.edit();
@@ -439,7 +458,7 @@ public final class Prefs {
                 repair.putLong(key, NUMBERS.get(key));
             }
         }
-        if (repair != null) repair.apply();
+        if (repair != null && allowRepair) repair.commit();
         rebuildRules();
     }
 
@@ -652,7 +671,7 @@ public final class Prefs {
             SharedPreferences.Editor editor = current.edit().putBoolean(key, value);
             Boolean master = FLAGS.get(MODULE_ENABLED);
             if (master != null && !MODULE_ENABLED.equals(key)) editor.putBoolean(MODULE_ENABLED, master);
-            editor.apply();
+            editor.commit();
         }
         notifyChanged();
     }
@@ -669,7 +688,7 @@ public final class Prefs {
         region = Regions.normalize(iso);
         SharedPreferences current = preferences;
         if (current != null) {
-            current.edit().putString(REGION, region).putBoolean(REGION_CHOSEN, true).apply();
+            current.edit().putString(REGION, region).putBoolean(REGION_CHOSEN, true).commit();
         }
         notifyChanged();
     }
@@ -684,14 +703,14 @@ public final class Prefs {
         oldVideoDays = Math.max(1, days);
         oldVideoHours = 0;
         SharedPreferences current = preferences;
-        if (current != null) current.edit().putInt(OLD_VIDEO_DAYS, oldVideoDays).putInt(OLD_VIDEO_HOURS, 0).apply();
+        if (current != null) current.edit().putInt(OLD_VIDEO_DAYS, oldVideoDays).putInt(OLD_VIDEO_HOURS, 0).commit();
         notifyChanged();
     }
 
     static void setOldVideoHours(int hours) {
         oldVideoHours = Math.max(1, hours);
         SharedPreferences current = preferences;
-        if (current != null) current.edit().putInt(OLD_VIDEO_HOURS, oldVideoHours).apply();
+        if (current != null) current.edit().putInt(OLD_VIDEO_HOURS, oldVideoHours).commit();
         notifyChanged();
     }
 
@@ -734,7 +753,7 @@ public final class Prefs {
         if (DOUBLE_TAP_ACTION.equals(key) && !SettingsMigration.validAction(value)) return;
         TEXTS.put(key, value == null ? "" : value);
         SharedPreferences current = preferences;
-        if (current != null) current.edit().putString(key, text(key)).apply();
+        if (current != null) current.edit().putString(key, text(key)).commit();
         rebuildRules();
         notifyChanged();
     }
@@ -747,7 +766,7 @@ public final class Prefs {
     static void setNumber(String key, long value) {
         NUMBERS.put(key, Math.max(0, value));
         SharedPreferences current = preferences;
-        if (current != null) current.edit().putLong(key, number(key)).apply();
+        if (current != null) current.edit().putLong(key, number(key)).commit();
         rebuildRules();
         notifyChanged();
     }

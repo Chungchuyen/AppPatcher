@@ -66,12 +66,21 @@ public final class ForceStopPolicy {
             } catch (NumberFormatException e) {
                 continue;
             }
+            // v1.5.1: ps PID,USER,NAME — chỉ user chính (u0_*), tiến trình
+            // clone/user khác không giữ vòng buộc dừng chạy mãi.
+            if (parts.length >= 3 && parts[1].matches("u\\d+_.*")
+                    && !parts[1].startsWith("u0_")) continue;
             String name = parts[parts.length - 1];
             if (pid > 1 && belongsTo(name, packageName)) {
                 out.add(new ProcessInfo(pid, name));
             }
         }
         return out;
+    }
+
+    /** Tiến trình chính (không có hậu tố :phụ). */
+    public static boolean isMain(ProcessInfo process, String packageName) {
+        return process != null && packageName != null && packageName.equals(process.name());
     }
 
     /** Lọc gói ngoài danh sách, khử trùng, Zalo luôn cuối. */

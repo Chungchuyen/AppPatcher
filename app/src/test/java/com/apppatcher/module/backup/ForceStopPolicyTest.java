@@ -42,6 +42,18 @@ public class ForceStopPolicyTest {
     }
 
     @Test
+    public void parseProcessesFiltersOtherUsersAndClassifiesMain() {
+        String ps = "  PID USER NAME\n"
+                + " 1234 u0_a123 com.zing.zalo\n"
+                + " 1235 u0_a123 com.zing.zalo:push\n"
+                + " 2234 u999_a123 com.zing.zalo\n";
+        var processes = ForceStopPolicy.parseProcesses(ps, "com.zing.zalo");
+        assertEquals(2, processes.size());
+        assertTrue(ForceStopPolicy.isMain(processes.get(0), "com.zing.zalo"));
+        assertFalse(ForceStopPolicy.isMain(processes.get(1), "com.zing.zalo"));
+    }
+
+    @Test
     public void orderFiltersForeignPackagesAndZaloLast() {
         assertEquals(
                 List.of("com.facebook.katana", "com.facebook.orca", "com.zing.zalo"),

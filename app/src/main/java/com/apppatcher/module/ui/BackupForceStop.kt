@@ -198,12 +198,30 @@ private fun parsePrefsXml(xml: String): LinkedHashMap<String, Any?> {
     return out
 }
 
+
+/** v1.5.1: thư mục/file cấu hình TikTok phải thuộc uid TikTok và ghi
+ * được bởi chính TikTok. Ghi root trước đây chỉ sửa chủ file khi lệch,
+ * không sửa thư mục shared_prefs; thư mục root-owned làm TikTok không
+ * tạo/đổi tên được file .bak khi apply(), cấu hình mới chỉ nằm trong
+ * bộ nhớ (48/89) còn đĩa giữ bản cũ (41/89) mà sao lưu đọc phải. */
+private fun repairTikTokPerms(pkg: String): Boolean {
+    val dir = "/data/data/$pkg/shared_prefs"
+    val file = "$dir/tiktokpatchxposed.xml"
+    val (ok, out) = runSuStage(
+        "uid=\$(stat -c %u \"/data/data/$pkg\") || exit 1; " +
+            "if [ -d \"$dir\" ]; then chown \$uid:\$uid \"$dir\"; chmod 771 \"$dir\"; fi; " +
+            "if [ -f \"$file\" ]; then chown \$uid:\$uid \"$file\"; chmod 660 \"$file\"; fi; " +
+            "restorecon \"$dir\" \"$file\" 2>/dev/null || true; echo ap_perms_ok")
+    return ok && out.contains("ap_perms_ok")
+}
+
 private fun collectTikTok(ctx: Context): Map<String, Any> {
     val defaults = defaultsFor("tiktok")
     val installedPkgs = TIKTOK_PACKAGES_B.filter { installed(ctx, it) }
     if (installedPkgs.isEmpty()) return defaults
     if (!rootOk()) throw BackupError(
         "Chưa cấp root nên không đọc được cấu hình TikTok. Không xuất file thiếu.")
+    for (pkg in installedPkgs) repairTikTokPerms(pkg)
     // Gói đầu chưa có file thì thử gói còn lại, không trả mặc định vội.
     var xml: String? = null
     for (pkg in installedPkgs) { xml = readTikTokXml(pkg); if (xml != null) break }
@@ -438,7 +456,7 @@ private fun runSuStage(command: String): Pair<Boolean, String> = try {
 
 /** Mọi tiến trình chính + phụ của gói, đọc bằng root qua ps (v1.4.9). */
 private fun runningProcesses(pkg: String): List<ForceStopPolicy.ProcessInfo> {
-    val out = runSu("ps -A -o PID,NAME") ?: runSu("ps -A") ?: return emptyList()
+    val out = runSu("ps -A -o PID,USER,NAME") ?: runSu("ps -A") ?: return emptyList()
     return ForceStopPolicy.parseProcesses(out, pkg)
 }
 
@@ -456,28 +474,29 @@ private fun killPackageFully(pkg: String): String? {
         runSu("am force-stop $pkg; echo stopped")
         return null
     }
+    // v1.5.1: force-stop ĐÚNG MỘT LẦN rồi chỉ chờ kiểm chứng. Vòng lặp
+    // v1.4.9/v1.5.0 phát lại force-stop 10 lượt: người dùng mở/restart
+    // Zalo trong lúc luồng nền còn chạy thì lượt sau giết đúng lần mở
+    // mới đó, thành văng liên tục. Main pid mới = lần mở mới, dừng vòng
+    // và báo, tuyệt đối không giết main; kill -9 chỉ tiến trình phụ.
+    val initialMainPids = remaining.filter { ForceStopPolicy.isMain(it, pkg) }
+        .map { it.pid }.toSet()
+    runSu("am force-stop $pkg; echo stopped")
     repeat(10) {
-        runSu("am force-stop $pkg; echo stopped")
-        remaining = runningProcesses(pkg)
-        if (remaining.isEmpty()) return null
-        // v1.5.0: KHÔNG kill -9 tiến trình phụ của Zalo — v1.4.9 giết phụ
-        // làm Zalo văng liên tục (watchdog dựng lại tiến trình phụ, main
-        // sập theo). am force-stop đủ đưa Zalo về trạng thái dừng; chỉ
-        // chờ kiểm chứng. App khác vẫn giết nốt tiến trình sót.
-        if (pkg != "com.zing.zalo") {
-            val pids = remaining.joinToString(" ") { it.pid.toString() }
-            runSu("kill -9 $pids 2>/dev/null; echo killed")
-        }
         Thread.sleep(300)
         remaining = runningProcesses(pkg)
-        if (remaining.isEmpty()) {
-            // Kiểm chứng thêm một nhịp: tiến trình tự sống lại ngay thì
-            // vòng lặp sau giết tiếp, không báo đã dừng giả.
-            Thread.sleep(300)
-            remaining = runningProcesses(pkg)
-            if (remaining.isEmpty()) return null
+        if (remaining.isEmpty()) return null
+        if (remaining.any { ForceStopPolicy.isMain(it, pkg) && it.pid !in initialMainPids }) {
+            return "app vừa được mở lại nên không dừng nữa"
+        }
+        if (pkg != "com.zing.zalo") {
+            val pids = remaining.filter { !ForceStopPolicy.isMain(it, pkg) }
+                .joinToString(" ") { it.pid.toString() }
+            if (pids.isNotEmpty()) runSu("kill -9 $pids 2>/dev/null; echo killed")
         }
     }
+    remaining = runningProcesses(pkg)
+    if (remaining.isEmpty()) return null
     return "còn tiến trình " + remaining.joinToString(", ") { "${it.name} (${it.pid})" }
 }
 
@@ -573,16 +592,8 @@ private fun writeTikTok(ctx: Context, values: Map<String, Any>): String? {
         }
         // Chủ sở hữu/quyền/SELinux: file phải thuộc uid của TikTok, nếu
         // lệch thì sửa rồi đọc lại so khớp lần nữa.
-        val owner = runSu("stat -c %u \"$file\"; stat -c %u \"/data/data/$pkg\"")
-            ?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }
-        if (owner == null || owner.size < 2 || owner[0] != owner[1]) {
-            val fix = runSuStage(
-                "uid=\$(stat -c %u \"/data/data/$pkg\"); " +
-                    "chown \$uid:\$uid \"$file\" || exit 1; chmod 660 \"$file\"; " +
-                    "restorecon \"$file\" 2>/dev/null || true; echo ap_owner_fixed")
-            if (!fix.first || !fix.second.contains("ap_owner_fixed")) {
-                return "giai đoạn chủ sở hữu TikTok: ${fix.second}; ${rollbackTikTok()}"
-            }
+        if (!repairTikTokPerms(pkg)) {
+            return "giai đoạn quyền thư mục/file TikTok; ${rollbackTikTok()}"
         }
         // TikTok sống lại giữa chừng có thể đã ghi đè file: giết lại và
         // kiểm chứng cấu hình trên đĩa vẫn khớp, lệch thì báo đúng giai đoạn.
@@ -699,8 +710,22 @@ private fun loadCandidates(ctx: Context, state: ServiceState,
 }
 
 /** Dừng tuần tự (Zalo cuối), kiểm chứng tiến trình biến mất từng app. */
+private val stopInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
 private fun stopPackages(packages: List<String>,
                          names: Map<String, String>): List<String> {
+    if (!stopInFlight.compareAndSet(false, true)) {
+        return listOf("Đang buộc dừng dở, chờ kết quả rồi thử lại.")
+    }
+    try {
+        return stopPackagesLocked(packages, names)
+    } finally {
+        stopInFlight.set(false)
+    }
+}
+
+private fun stopPackagesLocked(packages: List<String>,
+                               names: Map<String, String>): List<String> {
     val ordered = ForceStopPolicy.orderSelected(packages)
     if (ordered.isEmpty()) return listOf("Chưa chọn app nào đủ điều kiện.")
     if (!rootOk()) return listOf(
@@ -787,6 +812,36 @@ private fun listBackupFiles(ctx: Context, treeUri: Uri): List<BackupFileEntry> {
         }
     } ?: throw BackupError("Không đọc được thư mục đã chọn. Đổi thư mục rồi thử lại.")
     return out.sortedByDescending { it.modified }
+}
+
+
+/** Chẩn đoán một lần ấn (v1.5.1): bằng chứng máy thật khi TikTok/Zalo
+ * còn lệch — gói, đường file, chủ/quyền/context, hash, số khóa bật
+ * trên đĩa, tiến trình đang chạy. Không chứa giá trị cấu hình. */
+private fun diagnosticText(ctx: Context): String {
+    val out = StringBuilder("AppPatcher ${BuildConfig.VERSION_NAME}\n")
+    for (pkg in TIKTOK_PACKAGES_B + "com.zing.zalo") {
+        out.append("\n$pkg cài=${installed(ctx, pkg)} tiến trình=" +
+            runningProcesses(pkg).joinToString(",") { it.name }.ifEmpty { "không" } + "\n")
+        if (pkg == "com.zing.zalo") continue
+        val dir = "/data/data/$pkg/shared_prefs"
+        val file = "$dir/tiktokpatchxposed.xml"
+        out.append(runSu("ls -ldZ \"$dir\" 2>&1; ls -lZ \"$file\" 2>&1; " +
+            "sha256sum \"$file\" 2>&1") ?: "không đọc được bằng root").append("\n")
+        try {
+            val xml = readTikTokXml(pkg)
+            if (xml == null) out.append("file cấu hình: chưa có\n")
+            else {
+                val map = parsePrefsXml(xml)
+                val defaults = defaultsFor("tiktok")
+                val on = defaults.keys.count { map[it] == true }
+                out.append("khóa trên đĩa=${map.size} khóa bật trong danh sách sao lưu=$on\n")
+            }
+        } catch (e: Throwable) {
+            out.append("đọc file lỗi: ${e.message}\n")
+        }
+    }
+    return out.toString()
 }
 
 // ---------- Giao diện: hai mục riêng trong Cài đặt ----------
@@ -939,6 +994,16 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
                     val folder = folderUri
                     if (folder != null) loadRestoreList(folder)
                     else { restoreAfterPick = true; treePicker.launch(null) }
+                }
+            }
+            ArrowRow("Chẩn đoán sao lưu",
+                "Gói, file TikTok trên đĩa, quyền và tiến trình Zalo") {
+                if (!busy) {
+                    busy = true
+                    runBackground(ctx, { diagnosticText(ctx) }) { ok, error ->
+                        busy = false
+                        resultText = ok ?: error
+                    }
                 }
             }
             ArrowRow("Thư mục lưu/khôi phục",
