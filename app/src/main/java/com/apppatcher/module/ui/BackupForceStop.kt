@@ -88,12 +88,12 @@ private fun defaultsFor(section: String): Map<String, Any> = when (section) {
     else -> emptyMap()
 }
 
-private fun remoteGroup(section: String): String? = when (section) {
+private fun remoteGroup(section: String): String = when (section) {
     "facebook" -> FbSettings.NAME
     "messenger" -> MessengerConfig.GROUP
     "photos" -> PhotosModule.GROUP
     "gmail" -> GmailModule.GROUP
-    else -> null
+    else -> throw BackupError("Mục cấu hình không hợp lệ: $section")
 }
 
 private fun sectionLabel(section: String): String = when (section) {

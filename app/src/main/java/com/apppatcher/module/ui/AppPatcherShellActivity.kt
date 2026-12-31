@@ -185,10 +185,12 @@ private fun ShellRoot(initialModule: String?) {
     val ctx = LocalContext.current
     var snap by remember { mutableStateOf(UiPrefs.read(ctx)) }
     AppPatcherCoogleTheme(snap.style, snap.theme, snap.accent) {
-        Shell(snap, initialModule) { key, value ->
-            UiPrefs.write(ctx, key, value)
-            snap = UiPrefs.read(ctx)
-        }
+        Shell(snap, initialModule,
+            onUiPref = { key, value ->
+                UiPrefs.write(ctx, key, value)
+                snap = UiPrefs.read(ctx)
+            },
+            onRestored = { snap = UiPrefs.read(ctx) })
     }
 }
 
@@ -202,7 +204,8 @@ private fun titleColor(): Color = COUITheme.colorScheme.labelPrimary
 private fun subColor(): Color = COUITheme.colorScheme.labelSecondary
 
 @Composable
-private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (String, String) -> Unit) {
+private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?,
+                  onUiPref: (String, String) -> Unit, onRestored: () -> Unit) {
     val ctx = LocalContext.current
     val state = rememberServiceState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -307,7 +310,7 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
             ) { dir -> tab = (tab + dir).coerceIn(tabs.indices) } else Modifier)) {
             when {
                 detail != null -> ModuleDetail(detail!!, state) { detail = null }
-                tab == 1 -> SettingsTab(snap, settingsListState, state, masterStates, onUiPref) { snap = UiPrefs.read(ctx); loadMasterStates() }
+                tab == 1 -> SettingsTab(snap, settingsListState, state, masterStates, onUiPref) { onRestored(); loadMasterStates() }
                 else -> HomeTab(state, homeListState, showStatus = true,
                     masterStates = masterStates, onMasterChange = ::onMasterChange) { m ->
                     if (m.activity != null) {
