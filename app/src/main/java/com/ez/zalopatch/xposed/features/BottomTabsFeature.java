@@ -588,14 +588,11 @@ public final class BottomTabsFeature extends Feature {
                     if (state == null) {
                         return;
                     }
-                    Object icons = getObjectFieldOrFirstArray(state, currentSymbols.iconsField, int[].class);
-                    Object preloaded = getObjectFieldOrFirstArray(state, currentSymbols.preloadedField, boolean[].class);
-                    if (!setObjectFieldIfExists(param.thisObject, iconsField, icons)) {
-                        setFirstArrayField(param.thisObject, int[].class, icons);
-                    }
-                    if (!setObjectFieldIfExists(param.thisObject, preloadedField, preloaded)) {
-                        setFirstArrayField(param.thisObject, boolean[].class, preloaded);
-                    }
+                    // v1.5.3: không ghi đè mảng đầu tiên của adapter nữa.
+                    // iconsField/preloadedField luôn rỗng nên trước đây ghi
+                    // theo kiểu đoán vào int[]/boolean[] đầu tiên, sai mảng
+                    // là hỏng dữ liệu adapter. Before-hook đã áp trạng thái
+                    // lọc trước constructor nên ghi đè ở đây là thừa.
                     if (currentConsumersLoggedOnce.compareAndSet(false, true)) {
                         log("Current bottom tab consumers hooked -> " + adapterClassName);
                     }
@@ -746,8 +743,12 @@ public final class BottomTabsFeature extends Feature {
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
             @Override
             public void after(XpHooks.HookParam param) {
-                if (!isRebuilding()) {
-                    param.setResult(!hidden);
+                try {
+                    if (!isRebuilding()) {
+                        param.setResult(!hidden);
+                    }
+                } catch (Throwable throwable) {
+                    SelfCheckRegistry.markFailed(FEATURE_STATE, "flag", throwable);
                 }
             }
         });
@@ -788,6 +789,7 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private synchronized void applyCurrentTabState(Object mainTabState) {
+        if (isRebuilding()) return;
         try {
             List<Object> tabs = getOriginalTabs(mainTabState);
             int[] hostIcons = (int[]) getObjectFieldOrFirstArray(
@@ -850,17 +852,26 @@ public final class BottomTabsFeature extends Feature {
             int moreIndex = indexOf(filteredTabs, "MORE");
             int meIndex = indexOf(filteredTabs, "ME");
 
+            // v1.5.3: indexOf() nay là safeIndex không bao giờ âm (tab ẩn
+            // trỏ về Tin nhắn), nên cờ enabled phải xét tab có thật trong
+            // danh sách. Trước đây tab ẩn vẫn enabled=true trong khi đã bị
+            // gỡ khỏi danh sách, host dựng trang theo cờ là văng.
+            boolean groupPresent = containsTab(filteredTabs, "GROUP");
+            boolean timelinePresent = containsTab(filteredTabs, "TIMELINE");
+            boolean discoveryPresent = containsTab(filteredTabs, "DISCOVERY");
+            boolean morePresent = containsTab(filteredTabs, "MORE");
+            boolean mePresent = containsTab(filteredTabs, "ME");
             boolean namedPrimitiveFieldsWritten = true;
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.groupEnabledField, groupIndex >= 0);
+                    mainTabState, currentSymbols.groupEnabledField, groupPresent);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.timelineEnabledField, timelineIndex >= 0);
+                    mainTabState, currentSymbols.timelineEnabledField, timelinePresent);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.discoveryEnabledField, discoveryIndex >= 0);
+                    mainTabState, currentSymbols.discoveryEnabledField, discoveryPresent);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.moreEnabledField, moreIndex >= 0);
+                    mainTabState, currentSymbols.moreEnabledField, morePresent);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.meEnabledField, meIndex >= 0);
+                    mainTabState, currentSymbols.meEnabledField, mePresent);
 
             namedPrimitiveFieldsWritten &= setIntFieldIfExists(
                     mainTabState, currentSymbols.messageIndexField, messageIndex);
@@ -879,8 +890,8 @@ public final class BottomTabsFeature extends Feature {
             namedPrimitiveFieldsWritten &= setIntFieldIfExists(
                     mainTabState, currentSymbols.sizeField, filteredTabs.size());
             if (!namedPrimitiveFieldsWritten) {
-                setCurrentStatePrimitiveFieldsByShape(mainTabState, groupIndex >= 0, timelineIndex >= 0,
-                        discoveryIndex >= 0, moreIndex >= 0, meIndex >= 0, messageIndex, phonebookIndex,
+                setCurrentStatePrimitiveFieldsByShape(mainTabState, groupPresent, timelinePresent,
+                        discoveryPresent, morePresent, mePresent, messageIndex, phonebookIndex,
                         groupIndex, discoveryIndex, timelineIndex, moreIndex, meIndex, filteredTabs.size());
             }
 
@@ -1109,10 +1120,15 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private int indexOf(List<Object> tabs, String name) {
-        // v1.5.1: tab ẩn không trả -1 nữa (host truy cập theo chỉ số
-        // lúc khởi động nguội là văng); trỏ về Tin nhắn, cờ enabled
-        // của tab ẩn vẫn tắt ở applyCurrentTabState.
-        return BottomTabsArrays.safeIndex(tabs, name, "MESSAGE");
+        // v1.5.3: khôi phục bất biến gốc của host (calibration của repo:
+        // tab vắng mặt enabled=false, index=-1). v1.5.1 trả chỉ số Tin
+        // nhắn cho tab ẩn làm 3 tab trùng vị trí 0 và cờ enabled thành
+        // true, host dựng trang theo đó là văng.
+        if (tabs == null) return -1;
+        for (int i = 0; i < tabs.size(); i++) {
+            if (name != null && name.equals(String.valueOf(tabs.get(i)))) return i;
+        }
+        return -1;
     }
 
     private boolean[] filterBooleanArray(List<Object> originalTabs, boolean[] original) {

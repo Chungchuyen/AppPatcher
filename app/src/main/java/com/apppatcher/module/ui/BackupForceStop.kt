@@ -181,18 +181,24 @@ private fun rootOk(): Boolean = runSu("echo ap_ok")?.trim() == "ap_ok"
  *  trước đây test -f thất bại vì không có quyền cũng thành "chưa có file",
  *  chẩn đoán báo mù). */
 private fun readTikTokXml(pkg: String): String? {
-    val file = "/data/data/$pkg/shared_prefs/tiktokpatchxposed.xml"
+    // v1.5.3: mount namespace của root (KSU) trên máy Nguyễn không thấy
+    // /data/data/<pkg> dù uid=0. Thử cả ba đường thật của dữ liệu app.
     val (ok, out) = runSuStage(
-        "id; if [ -f \"$file\" ]; then echo __AP_FILE__; base64 \"$file\"; " +
-            "elif [ -d \"/data/data/$pkg/shared_prefs\" ]; then echo __AP_NO_FILE__; " +
-            "else echo __AP_NO_DIR__; ls -ld \"/data/data/$pkg\" 2>&1; fi")
+        "id; found=; nodir=1; " +
+            "for base in /data/user/0 /data/data /data/user_de/0; do " +
+            "f=\"\$base/$pkg/shared_prefs/tiktokpatchxposed.xml\"; " +
+            "if [ -f \"\$f\" ]; then found=\"\$f\"; break; fi; " +
+            "if [ -d \"\$base/$pkg/shared_prefs\" ]; then nodir=0; fi; done; " +
+            "if [ -n \"\$found\" ]; then echo __AP_FILE__; echo \"\$found\"; base64 \"\$found\"; " +
+            "elif [ \"\$nodir\" = 0 ]; then echo __AP_NO_FILE__; " +
+            "else echo __AP_NO_DIR__; ls -ld /data/user/0/$pkg /data/data/$pkg /data/user_de/0/$pkg 2>&1; fi")
     if (!ok) throw BackupError("Root không đọc được cấu hình TikTok: $out")
     val lines = out.lines()
     return when {
         lines.any { it.trim() == "__AP_NO_FILE__" } -> null
         lines.any { it.trim() == "__AP_FILE__" } -> {
             val encoded = lines.dropWhile { it.trim() != "__AP_FILE__" }
-                .drop(1).joinToString("").trim()
+                .drop(2).joinToString("").trim()
             try {
                 String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
             } catch (e: Throwable) {
@@ -765,8 +771,6 @@ private fun listBackupFiles(ctx: Context, treeUri: Uri): List<BackupFileEntry> {
  * trên đĩa, tiến trình đang chạy. Không chứa giá trị cấu hình. */
 private fun diagnosticText(ctx: Context): String {
     val out = StringBuilder("AppPatcher ${BuildConfig.VERSION_NAME}\n")
-    val (rootOkStage, rootOut) = runSuStage("id; echo ap_root_ok")
-    out.append("root=${if (rootOkStage && rootOut.contains("ap_root_ok")) "ok" else "lỗi"}: $rootOut\n")
     val bridge = ctx.getSharedPreferences(
         com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
     val snapshotAt = bridge.getLong(
@@ -784,15 +788,16 @@ private fun diagnosticText(ctx: Context): String {
         val defaults = defaultsFor("tiktok")
         val on = defaults.keys.count { map[it] == true }
         out.append("TikTok khóa bật trong bản chụp=$on/${defaults.size}\n")
-    }
+    } ?: out.append("TikTok bản chụp: CHƯA CÓ (mở TikTok/màn cài đặt TikTok một lần)\n")
+    val (rootOkStage, rootOut) = runSuStage("id; echo ap_root_ok")
+    out.append("root=${if (rootOkStage && rootOut.contains("ap_root_ok")) "ok" else "lỗi"}: ${rootOut.lines().firstOrNull() ?: rootOut}\n")
     for (pkg in TIKTOK_PACKAGES_B + "com.zing.zalo") {
         out.append("\n$pkg cài=${installed(ctx, pkg)} tiến trình=" +
             runningProcesses(pkg).joinToString(",") { it.name }.ifEmpty { "không" } + "\n")
         if (pkg == "com.zing.zalo") continue
-        val dir = "/data/data/$pkg/shared_prefs"
-        val file = "$dir/tiktokpatchxposed.xml"
         val (lsOk, lsOut) = runSuStage(
-            "ls -ldZ \"$dir\" 2>&1; ls -lZ \"$file\" 2>&1; echo ap_ls_done")
+            "for base in /data/user/0 /data/data /data/user_de/0; do " +
+                "ls -ld \"\$base/$pkg/shared_prefs\" 2>&1; done; echo ap_ls_done")
         out.append(if (lsOk) lsOut else "root ls lỗi: $lsOut").append("\n")
         try {
             val xml = readTikTokXml(pkg)
@@ -809,8 +814,10 @@ private fun diagnosticText(ctx: Context): String {
     }
     // Log crash Zalo gần nhất (v1.5.2): bằng chứng máy thật khi ẩn tab văng.
     val (logOk, logOut) = runSuStage(
-        "logcat -d -t 400 2>&1 | grep -iE 'AndroidRuntime|FATAL|com.zing.zalo' | tail -n 40; echo ap_log_done",
-        limit = 3000)
+        "{ logcat -b crash -d -t 300 2>&1; logcat -d -t 3000 2>&1 | " +
+            "grep -iE 'AndroidRuntime|FATAL EXCEPTION|Process: com.zing.zalo|com.zing.zalo.*(crash|died|killing)'; " +
+            "ls -lt /data/system/dropbox/ 2>/dev/null | head -n 5; } | tail -n 60; echo ap_log_done",
+        limit = 6000)
     out.append("\nLog Zalo/AndroidRuntime gần nhất:\n")
     out.append(if (logOk) logOut.removeSuffix("ap_log_done").trim()
         .ifEmpty { "(trống)" } else "không đọc được logcat: $logOut")

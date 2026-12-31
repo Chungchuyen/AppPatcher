@@ -322,7 +322,15 @@ public final class Prefs {
     static synchronized void load(Context context) {
         if (context != null) appContext = context.getApplicationContext() != null
                 ? context.getApplicationContext() : context;
-        if (preferences != null || context == null) return;
+        if (context == null) return;
+        if (preferences != null) {
+            // v1.5.3: load() được gọi lại mỗi lần mở màn cài đặt TikTok.
+            // Trước đây return ngay nên bản chụp chỉ báo một lần lúc tiến
+            // trình khởi động; lần đó provider chưa sẵn sàng là mất hẳn.
+            applyPendingRestore();
+            reportSnapshot();
+            return;
+        }
         SharedPreferences loaded = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
         // Assign before reading: a damaged value must not leave every toggle unsavable.
         preferences = loaded;
@@ -362,19 +370,29 @@ public final class Prefs {
     }
 
     /** v1.5.2: báo bản chụp cấu hình hiện tại về AppPatcher cho sao lưu. */
-    private static void reportSnapshot() {
+    private static void reportSnapshot() { reportSnapshot(0); }
+
+    private static void reportSnapshot(int attempt) {
         Context context = appContext;
         if (context == null || preferences == null) return;
         long now = System.currentTimeMillis();
-        if (now - lastReportAt < 500) return;
-        lastReportAt = now;
+        if (attempt == 0 && now - lastReportAt < 500) return;
+        boolean ok = false;
         try {
             android.os.Bundle extras = new android.os.Bundle();
             extras.putString("json", export());
             extras.putString("pkg", context.getPackageName());
-            context.getContentResolver().call(
-                    com.apppatcher.module.TikTokSettingsProvider.URI, "report", null, extras);
+            ok = context.getContentResolver().call(
+                    com.apppatcher.module.TikTokSettingsProvider.URI, "report", null, extras) != null;
         } catch (Throwable ignored) { }
+        if (ok) { lastReportAt = System.currentTimeMillis(); return; }
+        // Provider có thể chưa sẵn sàng lúc TikTok vừa khởi động nguội
+        // (AppPatcher bị đóng băng/buộc dừng). Thử lại vài lần thay vì
+        // mất bản chụp tới lần đổi công tắc sau.
+        if (attempt < 4) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    () -> reportSnapshot(attempt + 1), 1500L * (attempt + 1));
+        }
     }
 
     /**
