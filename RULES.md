@@ -321,3 +321,12 @@
   rename nguyên tử + xoá `.bak`. Buộc dừng chỉ 7 gói phạm vi, chọn từng
   app + nút riêng từng hàng, Zalo cuối, kiểm chứng tiến trình biến mất
   mới báo thành công; không dừng AppPatcher/SystemUI.
+- Khôi phục TikTok + thư mục chung (v1.4.7): ghi TikTok trước các mục
+  khác, ghi đè tại chỗ file hiện có giữ inode/chủ sở hữu/SELinux như
+  sed -i công tắc tổng (file tạm + rename v1.4.6 bị chặn trên máy thật,
+  khôi phục quay lui toàn bộ); lỗi báo theo giai đoạn kèm stderr, hỏng
+  giữa chừng quay lui cả TikTok. Thư mục lưu/khôi phục là một, chọn một
+  lần nhớ bền bằng SAF, đổi trong Cài đặt, không nằm trong file sao lưu.
+  Hộp thoại buộc dừng giữ masterStates đã đọc khi nạp lại; danh sách buộc
+  dừng chỉ tên app + trạng thái, không package; nút hộp thoại cách nhau
+  12dp.

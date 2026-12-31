@@ -1,12 +1,15 @@
 package com.apppatcher.module.ui
 
 import android.content.Context
+import android.content.Intent
+import android.provider.DocumentsContract
 import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -472,73 +475,112 @@ private fun serializePrefsXml(values: Map<String, Any?>): String {
     return out.toString()
 }
 
+/** Chạy root kèm mã thoát + stderr để báo đúng giai đoạn hỏng. */
+private fun runSuStage(command: String): Pair<Boolean, String> = try {
+    val process = ProcessBuilder("su", "-c", command)
+        .redirectErrorStream(true).start()
+    val out = process.inputStream.bufferedReader().readText()
+    (process.waitFor() == 0) to out.trim().take(300)
+} catch (e: Throwable) {
+    false to (e.message ?: "không chạy được su")
+}
+
 /**
- * Ghi TikTok: buộc dừng trước (app đang chạy sẽ ghi đè file bằng map cũ),
- * merge giữ key lạ, ghi file tạm + rename nguyên tử, xoá .bak, đọc lại.
+ * Ghi TikTok (v1.4.7): buộc dừng trước, merge giữ key lạ, ghi đè TẠI CHỖ
+ * file hiện có (truncation giữ inode/chủ sở hữu/SELinux context như
+ * sed -i của công tắc tổng đã chạy thật; file tạm + rename v1.4.6 bị
+ * chặn trên máy Nguyễn). Trả null khi thành công, ngược lại lỗi theo
+ * giai đoạn kèm stderr. Hỏng sau khi đã ghi thì tự quay lui TikTok về
+ * XML gốc đã chụp.
  */
-private fun writeTikTok(ctx: Context, values: Map<String, Any>): Boolean {
+private fun writeTikTok(ctx: Context, values: Map<String, Any>): String? {
     val installedPkgs = TIKTOK_PACKAGES_B.filter { installed(ctx, it) }
-    if (installedPkgs.isEmpty()) return true
-    if (!rootOk()) return false
+    if (installedPkgs.isEmpty()) return null
+    if (!rootOk()) return "giai đoạn root: chưa cấp root cho AppPatcher"
     for (pkg in installedPkgs) {
-        if (runSu("am force-stop $pkg; echo stopped") == null) return false
+        val dir = "/data/data/$pkg/shared_prefs"
+        val file = "$dir/tiktokpatchxposed.xml"
+        val (stopOk, stopOut) = runSuStage("am force-stop $pkg; echo stopped")
+        if (!stopOk) return "giai đoạn buộc dừng TikTok: $stopOut"
         val existingXml = try {
             readTikTokXml(pkg)
-        } catch (_: Throwable) {
-            return false
+        } catch (e: Throwable) {
+            return "giai đoạn đọc cấu hình cũ TikTok: ${e.message}"
         }
         val merged = LinkedHashMap<String, Any?>()
         if (existingXml != null) {
             try {
                 merged.putAll(parsePrefsXml(existingXml))
-            } catch (_: Throwable) {
-                return false
+            } catch (e: Throwable) {
+                return "giai đoạn phân tích cấu hình cũ TikTok: ${e.message}"
             }
         }
         merged.putAll(values)
-        val encoded = Base64.encodeToString(
-            serializePrefsXml(merged).toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        val dir = "/data/data/$pkg/shared_prefs"
-        val file = "$dir/tiktokpatchxposed.xml"
-        val command = "mkdir -p \"$dir\"; " +
-            "printf %s '$encoded' | base64 -d > \"$file.ap_tmp\" || exit 1; " +
-            "uid=\$(stat -c %u \"/data/data/$pkg\"); " +
-            "chown \$uid:\$uid \"$file.ap_tmp\"; chmod 660 \"$file.ap_tmp\"; " +
-            "restorecon \"$file.ap_tmp\" 2>/dev/null || true; " +
-            "mv \"$file.ap_tmp\" \"$file\" || exit 1; " +
-            "rm -f \"$file.bak\"; sync; echo ap_written"
-        if (runSu(command)?.contains("ap_written") != true) return false
-        // Đọc lại kiểm chứng đúng các key đã khôi phục.
+        fun writeInPlace(xml: String): Pair<Boolean, String> {
+            val encoded = Base64.encodeToString(
+                xml.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            val command = if (existingXml != null) {
+                // Ghi đè tại chỗ: shell mở file cũ và cắt ngắn, không tạo
+                // inode mới nên giữ nguyên chủ sở hữu + SELinux context.
+                "printf %s '$encoded' | base64 -d > \"$file\" || exit 1; " +
+                    "rm -f \"$file.bak\"; sync; echo ap_written"
+            } else {
+                "mkdir -p \"$dir\" || exit 1; " +
+                    "printf %s '$encoded' | base64 -d > \"$file\" || exit 1; " +
+                    "uid=\$(stat -c %u \"/data/data/$pkg\"); " +
+                    "chown \$uid:\$uid \"$file\"; chmod 660 \"$file\"; " +
+                    "restorecon \"$file\" 2>/dev/null || true; " +
+                    "rm -f \"$file.bak\"; sync; echo ap_written"
+            }
+            val (ok, out) = runSuStage(command)
+            return (ok && out.contains("ap_written")) to out
+        }
+        fun rollbackTikTok(): String {
+            return if (existingXml != null) {
+                if (writeInPlace(existingXml).first) "đã quay lui TikTok về cấu hình cũ"
+                else "quay lui TikTok chưa trọn"
+            } else {
+                val (ok, _) = runSuStage("rm -f \"$file\"; sync; echo ap_removed")
+                if (ok) "đã xoá file TikTok vừa tạo" else "quay lui TikTok chưa trọn"
+            }
+        }
+        val (writeOk, writeOut) = writeInPlace(serializePrefsXml(merged))
+        if (!writeOk) return "giai đoạn ghi tại chỗ TikTok: $writeOut; ${rollbackTikTok()}"
         val verifyXml = try {
             readTikTokXml(pkg)
-        } catch (_: Throwable) {
-            return false
-        } ?: return false
+        } catch (e: Throwable) {
+            return "giai đoạn đọc lại TikTok: ${e.message}; ${rollbackTikTok()}"
+        } ?: return "giai đoạn đọc lại TikTok: không thấy file sau khi ghi; ${rollbackTikTok()}"
         val verify = try {
             parsePrefsXml(verifyXml)
-        } catch (_: Throwable) {
-            return false
+        } catch (e: Throwable) {
+            return "giai đoạn phân tích file TikTok sau ghi: ${e.message}; ${rollbackTikTok()}"
         }
         val defaults = defaultsFor("tiktok")
         for ((key, value) in values) {
             val readBack = try {
                 normalizeValue("tiktok", key, verify[key], defaults.getValue(key))
-            } catch (_: Throwable) {
-                return false
+            } catch (e: Throwable) {
+                return "giai đoạn so khớp TikTok khóa $key: ${e.message}; ${rollbackTikTok()}"
             }
-            if (readBack != value) return false
+            if (readBack != value) return "giai đoạn so khớp TikTok khóa $key: " +
+                "ghi $value đọc lại $readBack; ${rollbackTikTok()}"
         }
     }
-    return true
+    return null
 }
 
+/** null = ghi xong; ngược lại mô tả lỗi theo giai đoạn. */
 private fun writeSection(ctx: Context, state: ServiceState, section: String,
-                         values: Map<String, Any>, encrypted: Boolean): Boolean =
+                         values: Map<String, Any>, encrypted: Boolean): String? =
     when (section) {
-        "ui" -> UiPrefs.writeAll(ctx, values.mapValues { it.value as String })
-        "zalo" -> writeZalo(ctx, values, keepExistingApiKey = !encrypted)
+        "ui" -> if (UiPrefs.writeAll(ctx, values.mapValues { it.value as String })) null
+            else "ghi giao diện không thành công"
+        "zalo" -> if (writeZalo(ctx, values, keepExistingApiKey = !encrypted)) null
+            else "ghi Zalo không thành công"
         "tiktok" -> writeTikTok(ctx, values)
-        else -> writeRemote(state, section, values)
+        else -> if (writeRemote(state, section, values)) null
+            else "ghi ${sectionLabel(section)} qua LSPosed không thành công"
     }
 
 /**
@@ -553,20 +595,22 @@ private fun restoreAll(ctx: Context, state: ServiceState,
     } catch (e: BackupError) {
         throw BackupError("Chưa khôi phục gì: ${e.message}")
     }
-    val order = listOf("ui", "facebook", "messenger", "photos", "gmail", "zalo", "tiktok")
+    // TikTok ghi trước (v1.4.7): mục dễ hỏng nhất hỏng thì chưa mục nào bị động.
+    val order = listOf("tiktok", "ui", "facebook", "messenger", "photos", "gmail", "zalo")
     val written = mutableListOf<String>()
     for (section in order) {
-        if (writeSection(ctx, state, section, sections.getValue(section), encrypted)) {
+        val error = writeSection(ctx, state, section, sections.getValue(section), encrypted)
+        if (error == null) {
             written.add(section)
         } else {
             var rollbackOk = true
             for (done in written.asReversed()) {
-                if (!writeSection(ctx, state, done, old.getValue(done), encrypted = true)) {
+                if (writeSection(ctx, state, done, old.getValue(done), encrypted = true) != null) {
                     rollbackOk = false
                 }
             }
             throw BackupError(
-                "Khôi phục dừng ở mục ${sectionLabel(section)}" +
+                "Khôi phục dừng ở mục ${sectionLabel(section)} ($error)" +
                     if (rollbackOk) ", các mục đã ghi đã quay về cấu hình cũ."
                     else ", quay lui chưa trọn — kiểm tra lại cấu hình từng module.")
         }
@@ -635,10 +679,77 @@ private fun stopPackages(packages: List<String>,
     return results
 }
 
+// ---------- Thư mục chung lưu/khôi phục (v1.4.7) ----------
+// Chọn một lần, nhớ bền (quyền SAF), dùng cho cả sao lưu lẫn khôi phục;
+// đổi được trong Cài đặt. Không nằm trong file sao lưu.
+
+private const val BACKUP_FOLDER_PREFS = "ap_backup_folder"
+
+private fun savedFolderUri(ctx: Context): Uri? =
+    ctx.getSharedPreferences(BACKUP_FOLDER_PREFS, Context.MODE_PRIVATE)
+        .getString("tree_uri", null)?.let { Uri.parse(it) }
+
+private fun saveFolderUri(ctx: Context, uri: Uri) {
+    ctx.getSharedPreferences(BACKUP_FOLDER_PREFS, Context.MODE_PRIVATE)
+        .edit().putString("tree_uri", uri.toString()).commit()
+}
+
+private fun folderDisplayName(ctx: Context, uri: Uri): String = try {
+    val docUri = DocumentsContract.buildDocumentUriUsingTree(
+        uri, DocumentsContract.getTreeDocumentId(uri))
+    ctx.contentResolver.query(docUri,
+        arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+        null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) ?: "Thư mục đã chọn"
+        else "Thư mục đã chọn"
+    } ?: "Thư mục đã chọn"
+} catch (_: Throwable) {
+    "Thư mục đã chọn"
+}
+
+private fun writeExportToFolder(ctx: Context, treeUri: Uri,
+                                fileName: String, text: String): String {
+    val parent = DocumentsContract.buildDocumentUriUsingTree(
+        treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+    val doc = DocumentsContract.createDocument(
+        ctx.contentResolver, parent, "application/json", fileName)
+        ?: throw BackupError("Không tạo được file trong thư mục đã chọn. " +
+            "Đổi thư mục sao lưu rồi thử lại.")
+    ctx.contentResolver.openOutputStream(doc)?.use {
+        it.write(text.toByteArray(Charsets.UTF_8))
+    } ?: throw BackupError("Không ghi được file trong thư mục đã chọn.")
+    return "Đã sao lưu cấu hình vào thư mục ${folderDisplayName(ctx, treeUri)} ($fileName)."
+}
+
+private data class BackupFileEntry(val name: String, val uri: Uri, val modified: Long)
+
+private fun listBackupFiles(ctx: Context, treeUri: Uri): List<BackupFileEntry> {
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+        treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+    val out = mutableListOf<BackupFileEntry>()
+    ctx.contentResolver.query(children, arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+        null, null, null)?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val name = cursor.getString(1) ?: continue
+            val mime = cursor.getString(2) ?: ""
+            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+            if (!name.endsWith(".json", ignoreCase = true)) continue
+            out.add(BackupFileEntry(name,
+                DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0)),
+                if (cursor.isNull(3)) 0L else cursor.getLong(3)))
+        }
+    } ?: throw BackupError("Không đọc được thư mục đã chọn. Đổi thư mục rồi thử lại.")
+    return out.sortedByDescending { it.modified }
+}
+
 // ---------- Giao diện: hai mục riêng trong Cài đặt ----------
 
-private fun runBackground(ctx: Context, work: () -> String,
-                          done: (String?, String?) -> Unit) {
+private fun <T> runBackground(ctx: Context, work: () -> T,
+                              done: (T?, String?) -> Unit) {
     Thread {
         val result = try {
             work() to null
@@ -664,54 +775,84 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
     var confirmRestore by remember { mutableStateOf<AppBackup.Decoded?>(null) }
     var resultText by remember { mutableStateOf<String?>(null) }
     var showForceStopAfterRestore by remember { mutableStateOf(false) }
+    var folderUri by remember { mutableStateOf(savedFolderUri(ctx)) }
+    var pendingExportName by remember { mutableStateOf<String?>(null) }
+    var restoreFiles by remember { mutableStateOf<List<BackupFileEntry>?>(null) }
+    var restoreAfterPick by remember { mutableStateOf(false) }
 
-    val createDoc = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        val text = pendingExport
-        pendingExport = null
-        if (uri != null && text != null) {
-            busy = true
-            runBackground(ctx, {
-                ctx.contentResolver.openOutputStream(uri)?.use {
-                    it.write(text.toByteArray(Charsets.UTF_8))
-                } ?: throw BackupError("Không ghi được file đã chọn.")
-                "Đã sao lưu cấu hình vào file đã chọn."
-            }) { ok, error ->
-                busy = false
-                resultText = ok ?: error
+    fun handleImportText(text: String) {
+        importText = text
+        importPassword = ""
+        if (!AppBackup.isEncrypted(text)) {
+            try {
+                val decoded = AppBackup.decode(text, null)
+                validateAll(decoded.sections, encrypted = false)
+                confirmRestore = decoded
+            } catch (e: Throwable) {
+                resultText = e.message ?: "File sao lưu không hợp lệ."
+                importText = null
             }
         }
     }
+
+    fun readImportUri(uri: Uri) {
+        busy = true
+        runBackground(ctx, {
+            ctx.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
+            } ?: throw BackupError("Không đọc được file đã chọn.")
+        }) { ok, error ->
+            busy = false
+            if (ok != null) handleImportText(ok) else resultText = error
+        }
+    }
+
+    fun writePendingExport(treeUri: Uri) {
+        val text = pendingExport ?: return
+        val name = pendingExportName ?: "apppatcher-backup.json"
+        pendingExport = null
+        pendingExportName = null
+        busy = true
+        runBackground(ctx, { writeExportToFolder(ctx, treeUri, name, text) }) { ok, error ->
+            busy = false
+            resultText = ok ?: error
+        }
+    }
+
+    fun loadRestoreList(treeUri: Uri) {
+        busy = true
+        runBackground(ctx, { listBackupFiles(ctx, treeUri) }) { ok, error ->
+            busy = false
+            if (ok != null) restoreFiles = ok else resultText = error
+        }
+    }
+
+    val treePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (_: Throwable) { }
+            saveFolderUri(ctx, uri)
+            folderUri = uri
+            when {
+                pendingExport != null -> writePendingExport(uri)
+                restoreAfterPick -> { restoreAfterPick = false; loadRestoreList(uri) }
+                else -> resultText = "Đã chọn thư mục ${folderDisplayName(ctx, uri)} " +
+                    "cho cả sao lưu và khôi phục."
+            }
+        } else {
+            pendingExport = null
+            pendingExportName = null
+            restoreAfterPick = false
+        }
+    }
+
     val openDoc = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            busy = true
-            runBackground(ctx, {
-                val text = ctx.contentResolver.openInputStream(uri)?.use {
-                    it.readBytes().toString(Charsets.UTF_8)
-                } ?: throw BackupError("Không đọc được file đã chọn.")
-                text
-            }) { ok, error ->
-                busy = false
-                if (ok != null) {
-                    importText = ok
-                    importPassword = ""
-                    if (!AppBackup.isEncrypted(ok)) {
-                        // File thường: giải mã + kiểm tra ngay, sai là báo, không ghi gì.
-                        try {
-                            val decoded = AppBackup.decode(ok, null)
-                            validateAll(decoded.sections, encrypted = false)
-                            confirmRestore = decoded
-                        } catch (e: Throwable) {
-                            resultText = e.message ?: "File sao lưu không hợp lệ."
-                            importText = null
-                        }
-                    }
-                } else {
-                    resultText = error
-                }
-            }
-        }
+        if (uri != null) readImportUri(uri)
     }
 
     fun startExport(encrypted: Boolean) {
@@ -732,7 +873,10 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
             if (ok != null) {
                 pendingExport = ok
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                createDoc.launch("apppatcher-backup-$stamp.json")
+                pendingExportName = "apppatcher-backup-$stamp.json"
+                val folder = folderUri
+                if (folder != null) writePendingExport(folder)
+                else treePicker.launch(null)
             } else {
                 resultText = error
             }
@@ -748,7 +892,43 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
             }
             ArrowRow("Khôi phục cấu hình",
                 "Đọc file sao lưu, kiểm tra đủ rồi mới ghi") {
-                if (!busy) openDoc.launch(arrayOf("application/json", "text/plain", "*/*"))
+                if (!busy) {
+                    val folder = folderUri
+                    if (folder != null) loadRestoreList(folder)
+                    else { restoreAfterPick = true; treePicker.launch(null) }
+                }
+            }
+            ArrowRow("Thư mục lưu/khôi phục",
+                folderUri?.let { remember(it) { folderDisplayName(ctx, it) } + " — ấn để đổi" }
+                    ?: "Chưa chọn — chọn một lần dùng cho cả hai") {
+                if (!busy) treePicker.launch(null)
+            }
+        }
+    }
+
+    restoreFiles?.let { files ->
+        WindowDialog(show = true, title = "Chọn file khôi phục",
+            summary = if (files.isEmpty())
+                "Thư mục đã chọn chưa có file sao lưu .json nào."
+            else "File trong thư mục lưu/khôi phục đã chọn, mới nhất trước.",
+            onDismissRequest = { restoreFiles = null }) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState())) {
+                for (file in files) {
+                    CouiTextButton(text = file.name,
+                        onClick = { restoreFiles = null; readImportUri(file.uri) },
+                        modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                CouiTextButton(text = "Chọn file khác",
+                    onClick = {
+                        restoreFiles = null
+                        openDoc.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                CouiTextButton(text = "Huỷ", onClick = { restoreFiles = null },
+                    modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -775,6 +955,7 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 CouiTextButton(text = "Xuất bản mã hoá (gồm khóa dịch)",
                     onClick = { startExport(true) }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
                 CouiTextButton(text = "Huỷ", onClick = { showExport = false },
                     modifier = Modifier.fillMaxWidth())
             }
@@ -794,7 +975,7 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CouiTextButton(text = "Huỷ", onClick = { importText = null },
                         modifier = Modifier.weight(1f))
                     CouiTextButton(text = "Kiểm tra file",
@@ -825,7 +1006,7 @@ internal fun BackupSettingsCard(state: ServiceState, onRestored: () -> Unit) {
                 "ghi đè đúng các khóa trong file, không xoá sạch.",
             onDismissRequest = { confirmRestore = null; importText = null }) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CouiTextButton(text = "Huỷ",
                         onClick = { confirmRestore = null; importText = null },
                         modifier = Modifier.weight(1f))
@@ -901,6 +1082,9 @@ private fun ForceStopDialog(state: ServiceState,
     val selected = remember { mutableStateMapOf<String, Boolean>() }
     var busy by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Giữ trạng thái công tắc tổng đã đọc (v1.4.7): nạp lại sau khi dừng
+    // không được rơi về masterStates rỗng thành "chưa rõ".
+    var effectiveMasters by remember { mutableStateOf(masterStates) }
 
     LaunchedEffect(Unit) {
         Thread {
@@ -936,6 +1120,7 @@ private fun ForceStopDialog(state: ServiceState,
             val loaded = loadCandidates(ctx, state, masters)
                 .filter { onlyModuleIds == null || it.moduleId in onlyModuleIds }
             (ctx as? ComponentActivity)?.runOnUiThread {
+                effectiveMasters = masters
                 candidates = loaded
                 for (c in loaded) selected[c.packageName] = c.eligible
             }
@@ -951,7 +1136,7 @@ private fun ForceStopDialog(state: ServiceState,
             results = (ok ?: error ?: "").lines().filter { it.isNotBlank() }
             // Nạp lại trạng thái sau khi dừng.
             Thread {
-                val loaded = loadCandidates(ctx, state, masterStates)
+                val loaded = loadCandidates(ctx, state, effectiveMasters)
                     .filter { onlyModuleIds == null || it.moduleId in onlyModuleIds }
                 (ctx as? ComponentActivity)?.runOnUiThread {
                     candidates = loaded
@@ -983,7 +1168,7 @@ private fun ForceStopDialog(state: ServiceState,
                         Spacer(Modifier.size(10.dp))
                         Column(Modifier.weight(1f)) {
                             CouiText(c.name, fontWeight = FontWeight.SemiBold)
-                            CouiText("${c.packageName} · ${c.reason}",
+                            CouiText(c.reason,
                                 fontSize = 12.sp)
                         }
                         CouiTextButton(text = "Buộc dừng",
@@ -1007,6 +1192,7 @@ private fun ForceStopDialog(state: ServiceState,
                 enabled = chosen.isNotEmpty() && !busy,
                 onClick = { stop(chosen) },
                 modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
             CouiTextButton(text = "Đóng", onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth())
         }
