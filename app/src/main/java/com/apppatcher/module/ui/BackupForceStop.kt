@@ -1084,7 +1084,7 @@ private fun ForceStopDialog(state: ServiceState,
     var results by remember { mutableStateOf<List<String>>(emptyList()) }
     // Giữ trạng thái công tắc tổng đã đọc (v1.4.7): nạp lại sau khi dừng
     // không được rơi về masterStates rỗng thành "chưa rõ".
-    var effectiveMasters by remember { mutableStateOf(masterStates) }
+    var effectiveMasters by remember { mutableStateOf<Map<String, Boolean?>>(masterStates) }
 
     LaunchedEffect(Unit) {
         Thread {
