@@ -40,6 +40,40 @@ public final class ForceStopPolicy {
         }
     }
 
+    public record ProcessInfo(int pid, String name) {}
+
+    /** Tiến trình chính + phụ của đúng gói (tên "pkg" hoặc "pkg:..."). */
+    public static boolean belongsTo(String processName, String packageName) {
+        return processName != null && packageName != null
+                && (processName.equals(packageName)
+                    || processName.startsWith(packageName + ":"));
+    }
+
+    /**
+     * Phân tích đầu ra `ps -A -o PID,NAME` (v1.4.9): lấy mọi tiến trình
+     * chính/phụ của gói, bỏ dòng tiêu đề và tiến trình gói khác. pidof chỉ
+     * thấy tiến trình chính nên Zalo/TikTok còn tiến trình phụ giữ cấu hình cũ.
+     */
+    public static List<ProcessInfo> parseProcesses(String psOutput, String packageName) {
+        List<ProcessInfo> out = new ArrayList<>();
+        if (psOutput == null || !ALLOWED_PACKAGES.contains(packageName)) return out;
+        for (String line : psOutput.split("\n")) {
+            String[] parts = line.trim().split("\s+");
+            if (parts.length < 2) continue;
+            final int pid;
+            try {
+                pid = Integer.parseInt(parts[0]);
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            String name = parts[parts.length - 1];
+            if (pid > 1 && belongsTo(name, packageName)) {
+                out.add(new ProcessInfo(pid, name));
+            }
+        }
+        return out;
+    }
+
     /** Lọc gói ngoài danh sách, khử trùng, Zalo luôn cuối. */
     public static List<String> orderSelected(List<String> packages) {
         Set<String> unique = new LinkedHashSet<>();

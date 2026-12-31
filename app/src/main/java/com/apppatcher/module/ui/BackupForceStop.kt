@@ -433,6 +433,45 @@ private fun runSuStage(command: String): Pair<Boolean, String> = try {
     false to (e.message ?: "không chạy được su")
 }
 
+/** Mọi tiến trình chính + phụ của gói, đọc bằng root qua ps (v1.4.9). */
+private fun runningProcesses(pkg: String): List<ForceStopPolicy.ProcessInfo> {
+    val out = runSu("ps -A -o PID,NAME") ?: runSu("ps -A") ?: return emptyList()
+    return ForceStopPolicy.parseProcesses(out, pkg)
+}
+
+/**
+ * Buộc dừng trọn một gói (v1.4.9): am force-stop + giết nốt tiến trình
+ * phụ còn sót, lặp kiểm chứng tới khi mọi tiến trình chính/phụ biến mất
+ * mới báo đã dừng. Trước đây chỉ pidof tiến trình chính, chờ 350ms một
+ * lần nên Zalo phải buộc dừng nhiều lần, TikTok sống lại ghi đè cấu hình
+ * vừa khôi phục. Trả null khi đã dừng hẳn, ngược lại mô tả tiến trình sót.
+ */
+private fun killPackageFully(pkg: String): String? {
+    if (pkg !in ForceStopPolicy.ALLOWED_PACKAGES) return "gói ngoài danh sách phạm vi"
+    var remaining = runningProcesses(pkg)
+    if (remaining.isEmpty()) {
+        runSu("am force-stop $pkg; echo stopped")
+        return null
+    }
+    repeat(10) {
+        runSu("am force-stop $pkg; echo stopped")
+        remaining = runningProcesses(pkg)
+        if (remaining.isEmpty()) return null
+        val pids = remaining.joinToString(" ") { it.pid.toString() }
+        runSu("kill -9 $pids 2>/dev/null; echo killed")
+        Thread.sleep(300)
+        remaining = runningProcesses(pkg)
+        if (remaining.isEmpty()) {
+            // Kiểm chứng thêm một nhịp: tiến trình tự sống lại ngay thì
+            // vòng lặp sau giết tiếp, không báo đã dừng giả.
+            Thread.sleep(300)
+            remaining = runningProcesses(pkg)
+            if (remaining.isEmpty()) return null
+        }
+    }
+    return "còn tiến trình " + remaining.joinToString(", ") { "${it.name} (${it.pid})" }
+}
+
 /**
  * Ghi TikTok (v1.4.7): buộc dừng trước, merge giữ key lạ, ghi đè TẠI CHỖ
  * file hiện có (truncation giữ inode/chủ sở hữu/SELinux context như
@@ -445,11 +484,16 @@ private fun writeTikTok(ctx: Context, values: Map<String, Any>): String? {
     val installedPkgs = TIKTOK_PACKAGES_B.filter { installed(ctx, it) }
     if (installedPkgs.isEmpty()) return null
     if (!rootOk()) return "giai đoạn root: chưa cấp root cho AppPatcher"
+    // Giết hết tiến trình chính/phụ cả hai gói TikTok và kiểm chứng biến
+    // mất TRƯỚC khi ghi (v1.4.9): tiến trình cũ còn sống giữ map cấu hình
+    // trong bộ nhớ, ghi toàn bộ map cũ xuống file, đè mất bản vừa khôi phục.
+    for (pkg in installedPkgs) {
+        val killError = killPackageFully(pkg)
+        if (killError != null) return "giai đoạn buộc dừng TikTok: $killError"
+    }
     for (pkg in installedPkgs) {
         val dir = "/data/data/$pkg/shared_prefs"
         val file = "$dir/tiktokpatchxposed.xml"
-        val (stopOk, stopOut) = runSuStage("am force-stop $pkg; echo stopped")
-        if (!stopOk) return "giai đoạn buộc dừng TikTok: $stopOut"
         val existingXml = try {
             readTikTokXml(pkg)
         } catch (e: Throwable) {
@@ -517,6 +561,45 @@ private fun writeTikTok(ctx: Context, values: Map<String, Any>): String? {
             }
             if (readBack != value) return "giai đoạn so khớp TikTok khóa $key: " +
                 "ghi $value đọc lại $readBack; ${rollbackTikTok()}"
+        }
+        // Chủ sở hữu/quyền/SELinux: file phải thuộc uid của TikTok, nếu
+        // lệch thì sửa rồi đọc lại so khớp lần nữa.
+        val owner = runSu("stat -c %u \"$file\"; stat -c %u \"/data/data/$pkg\"")
+            ?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }
+        if (owner == null || owner.size < 2 || owner[0] != owner[1]) {
+            val fix = runSuStage(
+                "uid=\$(stat -c %u \"/data/data/$pkg\"); " +
+                    "chown \$uid:\$uid \"$file\" || exit 1; chmod 660 \"$file\"; " +
+                    "restorecon \"$file\" 2>/dev/null || true; echo ap_owner_fixed")
+            if (!fix.first || !fix.second.contains("ap_owner_fixed")) {
+                return "giai đoạn chủ sở hữu TikTok: ${fix.second}; ${rollbackTikTok()}"
+            }
+        }
+        // TikTok sống lại giữa chừng có thể đã ghi đè file: giết lại và
+        // kiểm chứng cấu hình trên đĩa vẫn khớp, lệch thì báo đúng giai đoạn.
+        val revived = runningProcesses(pkg)
+        if (revived.isNotEmpty()) {
+            val killError = killPackageFully(pkg)
+            if (killError != null) return "giai đoạn TikTok sống lại sau ghi: $killError"
+            val afterXml = try {
+                readTikTokXml(pkg)
+            } catch (e: Throwable) {
+                return "giai đoạn đọc lại sau khi TikTok sống lại: ${e.message}; ${rollbackTikTok()}"
+            } ?: return "giai đoạn TikTok sống lại sau ghi: mất file cấu hình; ${rollbackTikTok()}"
+            val after = try {
+                parsePrefsXml(afterXml)
+            } catch (e: Throwable) {
+                return "giai đoạn phân tích sau khi TikTok sống lại: ${e.message}; ${rollbackTikTok()}"
+            }
+            for ((key, value) in values) {
+                val readBack = try {
+                    normalizeValue("tiktok", key, after[key], defaults.getValue(key))
+                } catch (e: Throwable) {
+                    return "giai đoạn TikTok sống lại ghi đè khóa $key: ${e.message}; ${rollbackTikTok()}"
+                }
+                if (readBack != value) return "giai đoạn TikTok sống lại ghi đè khóa $key: " +
+                    "khôi phục $value, trên đĩa $readBack; ${rollbackTikTok()}"
+            }
         }
     }
     return null
@@ -588,7 +671,7 @@ private fun loadCandidates(ctx: Context, state: ServiceState,
         for (pkg in pkgs) {
             val running: Boolean? = when {
                 state.running.any { it == pkg || it.startsWith("$pkg:") } -> true
-                root -> runSu("pidof $pkg")?.trim()?.isNotEmpty() == true
+                root -> runningProcesses(pkg).isNotEmpty()
                 state.service != null -> false
                 else -> null
             }
@@ -617,16 +700,15 @@ private fun stopPackages(packages: List<String>,
     val results = mutableListOf<String>()
     for (pkg in ordered) {
         val name = names[pkg] ?: pkg
-        val before = runSu("pidof $pkg")?.trim().orEmpty()
-        if (before.isEmpty()) {
+        if (runningProcesses(pkg).isEmpty()) {
             results.add("$name: chưa chạy, bỏ qua.")
             continue
         }
-        runSu("am force-stop $pkg; echo stopped")
-        Thread.sleep(350)
-        val after = runSu("pidof $pkg")?.trim().orEmpty()
-        results.add(if (after.isEmpty()) "$name: đã buộc dừng."
-            else "$name: chưa dừng được, thử buộc dừng thủ công trong Cài đặt hệ thống.")
+        // Một lần dừng giết hết chính + phụ, kiểm chứng biến mất (v1.4.9),
+        // chung cho Zalo/Facebook/Messenger/TikTok/Photos/Gmail.
+        val error = killPackageFully(pkg)
+        results.add(if (error == null) "$name: đã buộc dừng."
+            else "$name: chưa dừng được ($error), thử buộc dừng thủ công trong Cài đặt hệ thống.")
     }
     return results
 }

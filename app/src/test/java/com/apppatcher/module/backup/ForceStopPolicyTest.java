@@ -26,6 +26,22 @@ public class ForceStopPolicyTest {
     }
 
     @Test
+    public void parseProcessesFindsMainAndSubProcessesOnly() {
+        String ps = "  PID NAME\n"
+                + " 1234 com.zing.zalo\n"
+                + " 1235 com.zing.zalo:push\n"
+                + " 1236 com.zing.zalo2\n"
+                + " 1237 com.facebook.katana\n"
+                + "bad line\n";
+        assertEquals(
+                List.of(new ForceStopPolicy.ProcessInfo(1234, "com.zing.zalo"),
+                        new ForceStopPolicy.ProcessInfo(1235, "com.zing.zalo:push")),
+                ForceStopPolicy.parseProcesses(ps, "com.zing.zalo"));
+        assertTrue(ForceStopPolicy.parseProcesses(ps, "com.android.systemui").isEmpty());
+        assertTrue(ForceStopPolicy.parseProcesses(null, "com.zing.zalo").isEmpty());
+    }
+
+    @Test
     public void orderFiltersForeignPackagesAndZaloLast() {
         assertEquals(
                 List.of("com.facebook.katana", "com.facebook.orca", "com.zing.zalo"),
