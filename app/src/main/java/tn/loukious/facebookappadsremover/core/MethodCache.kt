@@ -41,7 +41,7 @@ object MethodCache {
     // AdsOptOut spoof tắt hẳn, banner sweep chứa REELS bỏ hẳn, target
     // state-machine/launch-params mơ hồ bị skip, sponsoredPoolAdd phải
     // có bằng chứng sponsored. Bump để cache cũ bị loại và quét lại.
-    private const val CACHE_SCHEMA = 8
+    private const val CACHE_SCHEMA = 9 // v1.4.5: bai viet tren trang ca nhan (ProfilePostsHook)
     private const val KEY_TARGETS = "targets" // "key=Class#m:p,p;Class#m:p;\n..." per line
     private const val KEY_CLASS_PREFIX = "class:"
     /**

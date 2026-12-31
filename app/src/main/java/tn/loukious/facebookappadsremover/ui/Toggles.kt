@@ -178,7 +178,7 @@ val TOGGLE_SECTIONS: List<ToggleSection> = listOf(
         ToggleSpec(
             Settings.ADS_NEWS_FEED,
             "Chặn quảng cáo bảng tin",
-            "Bài được tài trợ và băng chuyền quảng cáo trên bảng tin",
+            "Bài được tài trợ và băng chuyền quảng cáo trên bảng tin và trang cá nhân",
             true,
         ),
         ToggleSpec(
@@ -226,7 +226,7 @@ val TOGGLE_SECTIONS: List<ToggleSection> = listOf(
         ToggleSpec(
             Settings.FEED_AI_CONTENT,
             "Ẩn nội dung do AI tạo",
-            "Bài viết Facebook gắn nhãn tạo bằng AI",
+            "Bài viết trên bảng tin và trang cá nhân được Facebook gắn nhãn tạo bằng AI",
             false,
         ),
         ToggleSpec(

@@ -192,6 +192,7 @@ final class MessengerHostBindings {
     }
 
     static String groupedType(MessengerBuild build, String name589) {
+        if (build == MessengerBuild.MESSENGER_591) return Messenger591Bindings.typeName(name589);
         return build == MessengerBuild.MESSENGER_590 ? Messenger590Bindings.typeName(name589) : name589;
     }
 
@@ -270,6 +271,7 @@ final class MessengerHostBindings {
     }
 
     static String methodName(MessengerBuild build, String owner, String name) {
+        if (build == MessengerBuild.MESSENGER_591) return Messenger591Bindings.methodName(owner, name);
         if (build == MessengerBuild.MESSENGER_590) return Messenger590Bindings.methodName(owner, name);
         if (build == MessengerBuild.MESSENGER_589) return release589Method(owner, name);
         if (build == MessengerBuild.MESSENGER_588_1) return release5881Method(owner, name);

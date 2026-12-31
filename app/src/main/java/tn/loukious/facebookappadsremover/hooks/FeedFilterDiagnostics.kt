@@ -27,6 +27,12 @@ internal object FeedFilterDiagnostics {
 
     fun renderInspected(decision: FeedFilterEngine.Decision, aiEnabled: Boolean) = Unit
 
+    fun renderInspected(
+        pipeline: FeedPipeline,
+        decision: FeedFilterEngine.Decision,
+        aiEnabled: Boolean,
+    ) = Unit
+
     fun scheduleHealth() = Unit
 
     fun logHealth(stage: String) = Unit

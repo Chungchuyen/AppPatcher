@@ -3,7 +3,7 @@ package tn.loukious.facebookappadsremover.hooks
 import tn.loukious.facebookappadsremover.core.Settings
 
 /** The supported Facebook entry points all use the same rule order/config. */
-internal enum class FeedPipeline { CLASSIC, CSR_CACHE, LATE_CACHE, LITHO_RENDER }
+internal enum class FeedPipeline { CLASSIC, CSR_CACHE, LATE_CACHE, LITHO_RENDER, PROFILE }
 
 /** Explicit configuration for tests and one consistent snapshot per pipeline call. */
 internal data class FeedFilterConfig(
@@ -50,7 +50,10 @@ internal object FeedContentRules {
         config: FeedFilterConfig,
     ): FeedFilterEngine {
         val rules = ArrayList<FeedFilterRule>()
-        val sponsoredOn = config.ads && (pipeline == FeedPipeline.CLASSIC || config.feedGuard)
+        // Cong tac bao ve bo sung la lop thu hai cua bang tin; trang ca nhan
+        // chi theo cong tac quang cao bang tin (goc 2cf1d73).
+        val sponsoredOn = config.ads &&
+            (pipeline == FeedPipeline.CLASSIC || pipeline == FeedPipeline.PROFILE || config.feedGuard)
         if (sponsoredOn) {
             rules += rule("SPONSORED") { it.sponsored }
         }

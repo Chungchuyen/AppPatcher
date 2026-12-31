@@ -34,6 +34,7 @@ import tn.loukious.facebookappadsremover.hooks.MarketplaceAdsHook
 import tn.loukious.facebookappadsremover.hooks.NewsfeedFilterHook
 import tn.loukious.facebookappadsremover.hooks.NavigationTabHook
 import tn.loukious.facebookappadsremover.hooks.PrivacyHook
+import tn.loukious.facebookappadsremover.hooks.ProfilePostsHook
 import tn.loukious.facebookappadsremover.hooks.StoryFeedViewerHook
 import tn.loukious.facebookappadsremover.hooks.StoriesTrayHook
 import tn.loukious.facebookappadsremover.hooks.VideoResumeHook
@@ -650,6 +651,16 @@ class ModuleMain : XposedModule() {
             L.i(TAG, "Discovery cache predates stories-tray hook — rescanning")
             return false
         }
+        // v1.4.5: bai viet tren trang ca nhan (ProfilePostsHook).
+        val profileState = try {
+            MethodCache.loadClass(context, ProfilePostsHook.CACHE_KEY)
+        } catch (t: Throwable) {
+            L.w(TAG, "discovery cache class read failed", t); null
+        }
+        if (profileState == null) {
+            L.i(TAG, "Discovery cache predates profile-posts hook — rescanning")
+            return false
+        }
         // Same for a pre-M5 cache: the player-controller class shared by the
         // video-resume and background-playback hooks.
         val videoPlayerState = try {
@@ -710,7 +721,7 @@ class ModuleMain : XposedModule() {
         val retryStates = listOf(
             runnableClass, adsOptOutClass, playerClass, mediaSetupClass,
             storyViewerState, hideSeenState, darkState, amoledResolverState,
-            refreshState, trayState, videoPlayerState, backgroundState,
+            refreshState, trayState, profileState, videoPlayerState, backgroundState,
             positionState, pauseState,
             runCatching { MethodCache.loadClass(context, MarketplaceAdsHook.CACHE_KEY) }.getOrNull(),
             runCatching { MethodCache.loadClass(context, GameAdsHook.CACHE_KEY) }.getOrNull(),
@@ -838,6 +849,16 @@ class ModuleMain : XposedModule() {
                 }
             } else {
                 L.i(TAG, "Stories-tray anchor not found on this build — skipping")
+            }
+            if (profileState != "absent") {
+                runCatching {
+                    ProfilePostsHook.installCached(this, methods[ProfilePostsHook.CACHE_KEY].orEmpty())
+                }.onFailure {
+                    sectionErrors.add("bài trang cá nhân: ${it.javaClass.simpleName}")
+                    L.e(TAG, "Profile-posts installation failed", it)
+                }
+            } else {
+                L.i(TAG, "Profile-posts anchor not found on this build — skipping")
             }
             playerClass.takeIf { !isAbsentOrRetry(it) }?.let {
                 runCatching {
@@ -1252,6 +1273,12 @@ class ModuleMain : XposedModule() {
                 trayMethods = StoriesTrayHook.install(this, bridge, classLoader)
             }.onFailure { markFailed("tray", "ẩn khay story", it) }
 
+            // v1.4.5: quang cao/bai AI tren trang ca nhan (goc 2cf1d73).
+            var profileMethods: List<Method>? = null
+            runCatching {
+                profileMethods = ProfilePostsHook.install(this, bridge, classLoader)
+            }.onFailure { markFailed("profile", "bài trang cá nhân", it) }
+
             // M4: media download capture hook (mod's oRfibdnyvv3dEUIoNSY0$Hk8o
             // installer on the RichVideoPlayer container).
             var playerClass: String? = null
@@ -1340,6 +1367,7 @@ class ModuleMain : XposedModule() {
             val refreshFailed = "refresh" in failedSections ||
                 AutoRefreshHook.lastDiscoveryFailed
             val trayFailed = "tray" in failedSections || StoriesTrayHook.lastDiscoveryFailed
+            val profileFailed = "profile" in failedSections || ProfilePostsHook.lastDiscoveryFailed
             val videoFailed = "video" in failedSections ||
                 VideoResumeHook.lastPlayerDiscoveryFailed ||
                 (videoCtlFound && videoPlayerClass == null)
@@ -1357,6 +1385,9 @@ class ModuleMain : XposedModule() {
                 },
                 "ẩn khay story".takeIf {
                     trayMethods == null || StoriesTrayHook.lastDiscoveryIncomplete
+                },
+                "bài trang cá nhân".takeIf {
+                    profileMethods == null || ProfilePostsHook.lastDiscoveryIncomplete
                 },
                 "nút tải (player)".takeIf { playerClass == null },
                 "nút tải (media)".takeIf { mediaSetupClass == null },
@@ -1410,6 +1441,7 @@ class ModuleMain : XposedModule() {
                         amoledResolverMethods?.let { put(AmoledThemeHook.CACHE_KEY, it) }
                         autoRefreshMethods?.let { put(AutoRefreshHook.CACHE_KEY, it) }
                         trayMethods?.let { put(StoriesTrayHook.CACHE_KEY, it) }
+                        profileMethods?.let { put(ProfilePostsHook.CACHE_KEY, it) }
                         contextualDownloads?.storyMethods?.let {
                             put(ContextualDownloadHook.STORY_CACHE_KEY, it)
                         }
@@ -1449,6 +1481,7 @@ class ModuleMain : XposedModule() {
                             methodEntry(amoledResolverMethods != null, amoledFailed))
                         put(AutoRefreshHook.CACHE_KEY, methodEntry(autoRefreshMethods != null, refreshFailed))
                         put(StoriesTrayHook.CACHE_KEY, methodEntry(trayMethods != null, trayFailed))
+                        put(ProfilePostsHook.CACHE_KEY, methodEntry(profileMethods != null, profileFailed))
                         // The resume key holds the class NAME (like the
                         // download keys above); "absent" doubles as sentinel.
                         if (videoPlayerClass == null) {

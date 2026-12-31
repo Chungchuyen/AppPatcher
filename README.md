@@ -26,7 +26,7 @@ update channel.
 | Facebook | `com.facebook.katana` | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) 1.27 |
 | TikTok | `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill` | [hik0w/TiktokPatchXposed](https://github.com/hik0w/TiktokPatchXposed) 4.5.0 |
 | Zalo | `com.zing.zalo` | [amarinne/zalo-patch](https://github.com/amarinne/zalo-patch) 0.6.1 |
-| Messenger | `com.facebook.orca` | FacebookGoodies (YMGPwcca), Messenger part only, for Messenger 584.1–590.0 |
+| Messenger | `com.facebook.orca` | FacebookGoodies (YMGPwcca), Messenger part only, for Messenger 584.1–591.1 |
 | Google Photos | `com.google.android.apps.photos` | PixelMask (kinginu) |
 | Gmail | `com.google.android.gm` | Gmail Hide Ads (MrxSiN) |
 
@@ -74,7 +74,7 @@ stop, or the restart button in a module's settings where available).
 
 - Android 10 or newer (`minSdk 29`), arm64, root.
 - LSPosed/Vector with libxposed API 102 support.
-- Messenger features support Messenger **584.1–590.0** only; outside that
+- Messenger features support Messenger **584.1–591.1** only; outside that
   range they disable themselves.
 - Facebook/TikTok hooks are rediscovered on-device with DexKit after
   target updates. Zalo uses bundled symbol profiles plus on-device
@@ -150,7 +150,7 @@ RULES.md             Maintainer rules for this project
 - **Scope 6/7** — one TikTok variant installed; expected.
 - **Zalo features missing after a Zalo update** — open AppPatcher once,
   restart Zalo; some features may stay off until an AppPatcher update.
-- **Messenger features off** — check Messenger is within 584.1–590.0.
+- **Messenger features off** — check Messenger is within 584.1–591.1.
 
 ## Known issues and limitations
 

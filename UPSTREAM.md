@@ -11,10 +11,10 @@ Ngày lập: 21/12/2026, theo rà soát AppPatcher v1.3.2.
 
 | App (gói) | Module gốc | Phiên bản đã gộp | Giấy phép |
 |---|---|---|---|
-| Facebook (`com.facebook.katana`) | Loukious/FacebookAppAdsRemover | 1.27 | Không có file LICENSE trong repo gốc |
+| Facebook (`com.facebook.katana`) | Loukious/FacebookAppAdsRemover | 1.27 + chọn lọc 1.29 (v1.4.5) | Không có file LICENSE trong repo gốc |
 | TikTok (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`) | hik0w/TiktokPatchXposed | 4.5.0 | MIT (`LICENSE-TIKTOK.txt`) |
 | Zalo (`com.zing.zalo`) | amarinne/zalo-patch | 0.6.1 + chọn lọc 0.6.2/0.6.3 (v1.3.7) | MIT (`LICENSE-ZALO.txt`) |
-| Messenger (`com.facebook.orca`) | FacebookGoodies (YMGPwcca) — chỉ phần Messenger | 584.1–590.0 | Apache-2.0 (`LICENSE-FacebookGoodies.txt`) |
+| Messenger (`com.facebook.orca`) | FacebookGoodies (YMGPwcca) — chỉ phần Messenger | 584.1–591.1 (1.5.6 chọn lọc, v1.4.5) | Apache-2.0 (`LICENSE-FacebookGoodies.txt`) |
 | Google Photos (`com.google.android.apps.photos`) | PixelMask (kinginu) | Chưa ghi phiên bản đã gộp trong repo | MIT (`LICENSE-PixelMask.txt`) |
 | Gmail (`com.google.android.gm`) | Gmail Hide Ads (MrxSiN) | Chưa ghi phiên bản đã gộp trong repo | GPL-3.0 (`LICENSE-GmailHideAds.txt`) |
 
@@ -106,3 +106,19 @@ mới mà không ghi lại hash/tag của bản đó.
   tách biệt giúp đồng bộ upstream và cách ly lỗi.
 - Không nới cổng phiên bản Messenger để đỡ cập nhật bindings:
   fail-closed hiện tại là đúng.
+
+## Cập nhật chọn lọc Messenger 591 + Facebook 1.29 + DexKit 2.3.1 (AppPatcher v1.4.5, 31/12/2026)
+
+- Messenger: FacebookGoodies 1.5.6 commit `82dd10b` — chỉ lấy phần
+  Messenger 591.1.0.72.94 (348119570): `Messenger591Bindings`, cổng bản
+  dựng, tab AI hộp thư, `rootComponent.setAccessible`. Giữ lệch riêng:
+  nhận biến thể Play lệch versionCode tối đa 9, hỗ trợ 584.1–590.0.
+  Không lấy phần Facebook 592 của bản gốc.
+- Facebook: FacebookAppAdsRemover 1.29 — lấy `2cf1d73` (quảng cáo/bài AI
+  trang cá nhân, `ProfilePostsHook`, CACHE_SCHEMA 8→9) và `3ab4fdd`
+  (chất lượng tải đúng video, `WatchPage`). Bỏ: Material You (`2f8c2b2`),
+  lưu tin thoại Android 8.1/9 (`c91f70b`), mở lại xem một lần/riêng tư
+  chat (`73ac705` + cụm `f329789` hơn 6.000 dòng, không gọn).
+- DexKit 2.2.0 → 2.3.1 (LuckyPray/DexKit `57701b7f`).
+- Giữ lệch riêng: COUI tiếng Việt, công tắc tổng, mic Zalo/hoãn quét
+  DexKit, catalog theo công tắc, workflow không artifact, 7 gói.

@@ -49,9 +49,9 @@ final class MessengerAiFabHooks {
             }
         });
         int installed = 1;
-        if (build == MessengerBuild.MESSENGER_590) {
+        if (build == MessengerBuild.MESSENGER_590 || build == MessengerBuild.MESSENGER_591) {
             try {
-                installInboxTab(loader);
+                installInboxTab(loader, build);
                 installed++;
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                 de.robv.android.xposed.XposedBridge.log(
@@ -62,11 +62,18 @@ final class MessengerAiFabHooks {
         return installed;
     }
 
-    private static void installInboxTab(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> tabs = Class.forName("X.1tf", false, loader);
-        Class<?> provider = Class.forName("X.1tK", false, loader);
+    private static void installInboxTab(ClassLoader loader, MessengerBuild build)
+            throws ReflectiveOperationException {
+        String tabsName = build == MessengerBuild.MESSENGER_591
+                ? Messenger591Bindings.aiTabsName() : "X.1tf";
+        String providerName = build == MessengerBuild.MESSENGER_591
+                ? Messenger591Bindings.aiProviderName() : "X.1tK";
+        String tabTypeName = build == MessengerBuild.MESSENGER_591
+                ? Messenger591Bindings.aiTabTypeName() : "X.1rr";
+        Class<?> tabs = Class.forName(tabsName, false, loader);
+        Class<?> provider = Class.forName(providerName, false, loader);
         Class<?> session = Class.forName("com.facebook.auth.usersession.FbUserSession", false, loader);
-        Class<?> tabType = Class.forName("X.1rr", false, loader);
+        Class<?> tabType = Class.forName(tabTypeName, false, loader);
         Object ai = null;
         Object[] types = tabType.getEnumConstants();
         if (types != null) {
@@ -80,7 +87,9 @@ final class MessengerAiFabHooks {
         primary.setAccessible(true);
         Field secondary = tabs.getDeclaredField("A01");
         secondary.setAccessible(true);
-        Method configuration = provider.getDeclaredMethod("A02", Context.class, session);
+        String configurationName = build == MessengerBuild.MESSENGER_591
+                ? Messenger591Bindings.methodName(provider.getName(), "A02") : "A02";
+        Method configuration = provider.getDeclaredMethod(configurationName, Context.class, session);
         configuration.setAccessible(true);
         if (configuration.getReturnType() != tabs || primary.getType() != List.class
                 || secondary.getType() != List.class)

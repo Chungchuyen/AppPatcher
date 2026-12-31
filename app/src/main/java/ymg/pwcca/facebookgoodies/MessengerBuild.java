@@ -10,7 +10,7 @@ package ymg.pwcca.facebookgoodies;
 
 enum MessengerBuild {
     MESSENGER_584_1, MESSENGER_585, MESSENGER_586, MESSENGER_586_REBUILD,
-    MESSENGER_588, MESSENGER_588_1, MESSENGER_589, MESSENGER_590, UNSUPPORTED;
+    MESSENGER_588, MESSENGER_588_1, MESSENGER_589, MESSENGER_590, MESSENGER_591, UNSUPPORTED;
 
     // Bản dựng đã kiểm chứng của FacebookGoodies: versionName + versionCode gốc.
     private static final Object[][] KNOWN = {
@@ -22,6 +22,7 @@ enum MessengerBuild {
             {"588.1.0.66.98", 347617585L, MESSENGER_588_1},
             {"589.0.0.118.98", 347826165L, MESSENGER_589},
             {"590.0.0.61.199", 348023593L, MESSENGER_590},
+            {"591.1.0.72.94", 348119570L, MESSENGER_591},
     };
 
     static MessengerBuild identify(String versionName, long versionCode) {
@@ -49,6 +50,8 @@ enum MessengerBuild {
     // These builds share the hook entry points introduced in 588.
     boolean is588() { return this == MESSENGER_588 || this == MESSENGER_588_1 || usesGroupedRows(); }
 
-    boolean usesGroupedRows() { return this == MESSENGER_589 || this == MESSENGER_590; }
+    boolean usesGroupedRows() {
+        return this == MESSENGER_589 || this == MESSENGER_590 || this == MESSENGER_591;
+    }
 
 }

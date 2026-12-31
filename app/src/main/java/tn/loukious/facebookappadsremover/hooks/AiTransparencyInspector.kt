@@ -35,6 +35,8 @@ internal object AiTransparencyInspector {
     private val cachedBooleanCache = ConcurrentHashMap<Class<*>, java.util.Optional<Method>>()
     private val booleanValueCache = ConcurrentHashMap<Class<*>, java.util.Optional<Method>>()
     private val getTreeCache = ConcurrentHashMap<Class<*>, java.util.Optional<Method>>()
+    private val getCachedStringCache = ConcurrentHashMap<Class<*>, java.util.Optional<Method>>()
+    private val getStringCache = ConcurrentHashMap<Class<*>, java.util.Optional<Method>>()
     private val virtualModelCache = ConcurrentHashMap<Class<*>, java.util.Optional<Method>>()
 
     /** TreeJNI-model getters per class, resolved once. */
@@ -46,6 +48,33 @@ internal object AiTransparencyInspector {
      * cached path instead of re-probing every branch.
      */
     private val pathCache = ConcurrentHashMap<Class<*>, List<Method>>()
+
+    private const val SPONSORED_DATA_HASH = -132939024            // "sponsored_data"
+    private const val IMPRESSION_LOGGING_URL_HASH = 1507730265    // "impression_logging_url"
+
+    /** Cach Facebook tu nhan dien quang cao: chi bai tai tro moi co dia chi bao da xem (goc 2cf1d73). */
+    fun isSponsoredStory(story: Any): Boolean =
+        story.javaClass.name == STORY_CLASS &&
+            treeField(story, SPONSORED_DATA_HASH)?.let {
+                stringField(it, IMPRESSION_LOGGING_URL_HASH)
+            } != null
+
+    private fun treeField(obj: Any, hash: Int): Any? {
+        reflectiveMethod(getTreeCache, obj.javaClass, "getTree")
+            ?.let { runCatching { it.invoke(obj, hash) }.getOrNull() }
+            ?.let { return it }
+        return reflectiveMethod(virtualModelCache, obj.javaClass, "getCachedVirtualModel")
+            ?.let { runCatching { it.invoke(obj, hash) }.getOrNull() }
+    }
+
+    private fun stringField(obj: Any, hash: Int): String? {
+        val cached = reflectiveMethod(getCachedStringCache, obj.javaClass, "getCachedString")
+            ?.let { runCatching { it.invoke(obj, hash) as? String }.getOrNull() }
+        if (!cached.isNullOrBlank()) return cached
+        return reflectiveMethod(getStringCache, obj.javaClass, "getString")
+            ?.let { runCatching { it.invoke(obj, hash) as? String }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+    }
 
     fun isAiContent(root: Any?): Boolean {
         if (root == null) return false

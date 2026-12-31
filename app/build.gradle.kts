@@ -38,8 +38,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 44
-        versionName = "1.4.4"
+        versionCode = 45
+        versionName = "1.4.5"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -303,7 +303,7 @@ dependencies {
 
     // DexKit dùng chung cho Facebook/Zalo (một bản .so duy nhất), đúng bản
     // 2.2.0 cả hai module gốc dùng (bản gộp trước từng nâng 2.3.1).
-    implementation("org.luckypray:dexkit:2.2.0")
+    implementation("org.luckypray:dexkit:2.3.1")
 
     // Phần Facebook: tải media + phân tích DASH.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
