@@ -814,8 +814,10 @@ private fun diagnosticText(ctx: Context): String {
     }
     // Log crash Zalo gần nhất (v1.5.2): bằng chứng máy thật khi ẩn tab văng.
     val (logOk, logOut) = runSuStage(
-        "{ logcat -b crash -d -t 300 2>&1; logcat -d -t 3000 2>&1 | " +
-            "grep -iE 'AndroidRuntime|FATAL EXCEPTION|Process: com.zing.zalo|com.zing.zalo.*(crash|died|killing)'; " +
+        // Video 01/01: grep rộng com.zing.zalo vớ toàn nativeloader/
+        // ActivityManager, tail đẩy stack crash ra khỏi chẩn đoán.
+        "{ logcat -b crash -d -t 300 2>&1; logcat -d -t 5000 2>&1 | " +
+            "grep -E 'FATAL EXCEPTION|AndroidRuntime: Process: com.zing.zalo|Process com.zing.zalo.*has died|am_crash|am_kill.*com.zing.zalo'; " +
             "ls -lt /data/system/dropbox/ 2>/dev/null | head -n 5; } | tail -n 60; echo ap_log_done",
         limit = 6000)
     out.append("\nLog Zalo/AndroidRuntime gần nhất:\n")
