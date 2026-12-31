@@ -37,6 +37,18 @@ object UiPrefs {
         syncRemote(ctx)
     }
 
+    /** Ghi hàng loạt có commit cho khôi phục sao lưu (v1.4.6). */
+    fun writeAll(ctx: Context, values: Map<String, String>): Boolean {
+        val editor = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        for ((key, value) in values) {
+            editor.putString(key, value)
+                .putLong("rev_$key", System.currentTimeMillis())
+        }
+        val ok = editor.commit()
+        if (ok) syncRemote(ctx)
+        return ok
+    }
+
     /** Ghi bản sao giao diện sang remote preferences "ap_ui" để màn hình
      *  cài đặt TikTok trong tiến trình TikTok đọc được theme/accent chung
      *  (tiến trình TikTok không đọc được prefs private của AppPatcher). */

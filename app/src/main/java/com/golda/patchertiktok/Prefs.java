@@ -11,7 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Settings stored inside TikTok's own data directory. Hooks read cached values,
  * so a toggle applies immediately where the hooked code is consulted again.
  */
-final class Prefs {
+public final class Prefs {
     static final String FILE = "tiktokpatchxposed";
 
     /** v1.3.8: công tắc tổng của module TikTok — mặc định BẬT, tắt thì mọi
@@ -482,6 +482,27 @@ final class Prefs {
     private static final String[] TEXT_KEYS = {REGION, FILTER_WORDS, FILTER_AUTHORS, FILTER_COUNTRIES, SPEEDS, DOUBLE_TAP_ACTION, TRANSLATE_EXCLUDE,
             STREAK_STICKER, STREAK_STICKER_TITLE, STREAK_STICKER_URL, STREAK_EXCLUDED, FEED_REGION, DOWNLOAD_NAME, DOWNLOAD_FOLDER};
     private static final String[] LONG_KEYS = {FILTER_MIN_LIKES, FILTER_MIN_VIEWS, ACCENT_COLOR, OVERLAY_OPACITY, REFRESH_RATE, HD_BITRATE, STREAK_TIME, QUALITY_WIFI, QUALITY_MOBILE, DOWNLOAD_PLACE};
+
+    /** Danh sách trắng + mặc định cho sao lưu toàn app (v1.4.6): đúng 126 key
+     *  của export() gốc, loại android_id_value/font/playback_speed/legacy. */
+    public static java.util.Map<String, Object> backupDefaults() {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, Boolean> e : DEFAULTS.entrySet()) {
+            out.put(e.getKey(), e.getValue());
+        }
+        out.put(REGION, DEFAULT_REGION);
+        out.put(REGION_CHOSEN, true);
+        for (String key : TEXT_KEYS) {
+            if (!REGION.equals(key)) out.put(key, DOUBLE_TAP_ACTION.equals(key) ? "like" : "");
+        }
+        for (String key : LONG_KEYS) {
+            out.put(key, ACCENT_COLOR.equals(key) ? DEFAULT_ACCENT
+                    : OVERLAY_OPACITY.equals(key) ? 100L : 0L);
+        }
+        out.put(OLD_VIDEO_DAYS, DEFAULT_OLD_VIDEO_DAYS);
+        out.put(OLD_VIDEO_HOURS, 0);
+        return out;
+    }
 
     /** All settings as JSON, for a backup the user keeps wherever they like. */
     static String export() {

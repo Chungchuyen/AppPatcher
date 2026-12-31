@@ -119,12 +119,12 @@ class GmailCoogleActivity : AppPatcherShellActivity() {
     override val initialModule = "gmail"
 }
 
-private data class ModuleInfo(
+internal data class ModuleInfo(
     val id: String, val name: String, val desc: String,
     val packages: List<String>, val icon: ImageVector, val activity: String?,
 )
 
-private val MODULES = listOf(
+internal val MODULES = listOf(
     ModuleInfo("facebook", "Facebook", "Chặn quảng cáo, lọc bảng tin, tải video và story, AMOLED, mở link ngoài…",
         listOf("com.facebook.katana"), COUIIcons.Layers, "tn.loukious.facebookappadsremover.ui.MainActivity"),
     ModuleInfo("tiktok", "TikTok", "Chặn quảng cáo, tải không watermark, tự cuộn, ẩn LIVE, lọc video, ẩn danh…",
@@ -139,7 +139,7 @@ private val MODULES = listOf(
         listOf("com.google.android.gm"), COUIIcons.Refresh, null),
 )
 
-private class ServiceState {
+internal class ServiceState {
     var service by mutableStateOf<XposedService?>(null)
     var framework by mutableStateOf<String?>(null)
     var scope by mutableStateOf<Set<String>>(emptySet())
@@ -307,7 +307,7 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
             ) { dir -> tab = (tab + dir).coerceIn(tabs.indices) } else Modifier)) {
             when {
                 detail != null -> ModuleDetail(detail!!, state) { detail = null }
-                tab == 1 -> SettingsTab(snap, settingsListState, onUiPref)
+                tab == 1 -> SettingsTab(snap, settingsListState, state, masterStates, onUiPref) { snap = UiPrefs.read(ctx); loadMasterStates() }
                 else -> HomeTab(state, homeListState, showStatus = true,
                     masterStates = masterStates, onMasterChange = ::onMasterChange) { m ->
                     if (m.activity != null) {
@@ -323,7 +323,7 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?, onUiPref: (Str
     }
 }
 
-private fun installed(ctx: Context, pkg: String): Boolean = try {
+internal fun installed(ctx: Context, pkg: String): Boolean = try {
     ctx.packageManager.getPackageInfo(pkg, 0); true
 } catch (_: Throwable) { false }
 
@@ -401,7 +401,7 @@ private const val TIKTOK_PREFS_FILE = "tiktokpatchxposed.xml"
 private const val TIKTOK_MASTER_KEY = "module_enabled"
 
 /** Chạy một lệnh root, trả stdout; null khi su lỗi hoặc lệnh thoát khác 0. */
-private fun runSu(command: String): String? {
+internal fun runSu(command: String): String? {
     return try {
         val process = ProcessBuilder("su", "-c", command)
             .redirectErrorStream(true).start()
@@ -414,7 +414,7 @@ private fun runSu(command: String): String? {
  * Đọc cờ tổng TikTok. File chưa có = BẬT (mặc định, module chưa từng lưu).
  * Đọc gói TikTok đầu tiên đã cài; ghi thì ghi cho mọi gói đã cài.
  */
-private fun readTikTokMaster(ctx: Context): Boolean? {
+internal fun readTikTokMaster(ctx: Context): Boolean? {
     if (runSu("echo ap_ok")?.trim() != "ap_ok") return null
     for (pkg in TIKTOK_PACKAGES) {
         if (!installed(ctx, pkg)) continue
@@ -467,7 +467,7 @@ private fun ScreenTitle(text: String, accentName: Boolean = false) {
 }
 
 @Composable
-private fun GroupCard(title: String?, content: @Composable () -> Unit) {
+internal fun GroupCard(title: String?, content: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         if (title != null) {
             PreferenceCategory(title = title,
@@ -578,7 +578,7 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
 }
 
 @Composable
-private fun ArrowRow(title: String, summary: String?, onClick: () -> Unit) {
+internal fun ArrowRow(title: String, summary: String?, onClick: () -> Unit) {
     ArrowPreference(title = title, summary = summary, onClick = onClick)
 }
 
@@ -729,7 +729,9 @@ private fun AccentPickerDialog(startHex: String, onDismiss: () -> Unit,
 }
 
 @Composable
-private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPref: (String, String) -> Unit) {
+private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState,
+                        state: ServiceState, masterStates: Map<String, Boolean>,
+                        onUiPref: (String, String) -> Unit, onRestored: () -> Unit) {
     val ctx = LocalContext.current
     val version = remember {
         try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Throwable) { "" }
@@ -824,6 +826,10 @@ private fun SettingsTab(snap: UiPrefs.Snapshot, listState: LazyListState, onUiPr
                 }
             }
         }
+        // Hai mục riêng theo chốt của Nguyễn: sao lưu/khôi phục và buộc
+        // dừng app đang hook không gộp vào nhau.
+        item { BackupSettingsCard(state, onRestored) }
+        item { ForceStopSettingsCard(state, masterStates) }
         item {
             var showAbout by remember { mutableStateOf(false) }
             GroupCard("Về ứng dụng") {

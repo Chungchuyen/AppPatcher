@@ -311,3 +311,13 @@
   vẫn theo công tắc người dùng. Không lấy app nhân bản/người dùng phụ,
   tiếng Trung/chọn ngôn ngữ, giao diện ghi âm, độ tin cậy cuộc gọi/Hoàn tác
   tạm dừng media nếu Nguyễn không nói rõ.
+- Sao lưu/khôi phục + buộc dừng (v1.4.6): hai mục riêng trong Cài đặt.
+  Sao lưu đủ 6 module + giao diện, danh sách trắng từng module, không
+  phiên/cookie/cache/catalog/log/bản ghi; khóa dịch chỉ trong bản mã hoá
+  mật khẩu. Thiếu service/root là dừng báo rõ, không xuất/khôi phục file
+  thiếu; khôi phục không `clear()`, kiểm tra checksum/khóa/kiểu trước ghi,
+  ghi từng section có commit + đọc lại, lỗi thì quay lui section đã ghi;
+  không auto-backup. TikTok ghi phải buộc dừng trước + merge giữ key lạ +
+  rename nguyên tử + xoá `.bak`. Buộc dừng chỉ 7 gói phạm vi, chọn từng
+  app + nút riêng từng hàng, Zalo cuối, kiểm chứng tiến trình biến mất
+  mới báo thành công; không dừng AppPatcher/SystemUI.

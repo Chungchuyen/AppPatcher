@@ -38,8 +38,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 45
-        versionName = "1.4.5"
+        versionCode = 46
+        versionName = "1.4.6"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -313,4 +313,6 @@ dependencies {
     compileOnly("org.jspecify:jspecify:1.0.0")
     // Unit test JVM thuan cho lop policy (Dot C).
     testImplementation("junit:junit:4.13.2")
+    // Codec sao lưu dùng org.json (Android có sẵn; JVM test cần bản thật).
+    testImplementation("org.json:json:20240303")
 }
