@@ -995,7 +995,8 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private boolean containsTab(List<Object> tabs, String name) {
-        return indexOf(tabs, name) >= 0;
+        for (Object tab : tabs) if (name.equals(String.valueOf(tab))) return true;
+        return false;
     }
 
     private boolean setIntFieldIfExists(Object object, String fieldName, int value) {
@@ -1084,15 +1085,10 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private int indexOf(List<Object> tabs, String name) {
-        if ((hideDiscovery && "DISCOVERY".equals(name)) || (hideTimeline && "TIMELINE".equals(name))) {
-            return -1;
-        }
-        for (int i = 0; i < tabs.size(); i++) {
-            if (name.equals(String.valueOf(tabs.get(i)))) {
-                return i;
-            }
-        }
-        return -1;
+        // v1.5.1: tab ẩn không trả -1 nữa (host truy cập theo chỉ số
+        // lúc khởi động nguội là văng); trỏ về Tin nhắn, cờ enabled
+        // của tab ẩn vẫn tắt ở applyCurrentTabState.
+        return BottomTabsArrays.safeIndex(tabs, name, "MESSAGE");
     }
 
     private boolean[] filterBooleanArray(List<Object> originalTabs, boolean[] original) {

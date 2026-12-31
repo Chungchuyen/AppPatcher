@@ -65,6 +65,23 @@ public final class BottomTabsArrays {
         return new Result(retained, expandedIcons, expandedPreloaded);
     }
 
+    /**
+     * Chỉ số an toàn cho tab đã ẩn (v1.5.1): host dùng chỉ số này để
+     * truy cập danh sách/pager ngay lúc khởi động nguội; trả -1 làm
+     * Zalo văng khi bật ẩn cả Khám phá lẫn Nhật ký. Tab ẩn trỏ về
+     * Tin nhắn (hoặc tab đầu tiên còn lại), cờ enabled vẫn tắt riêng.
+     */
+    public static int safeIndex(List<?> tabs, String name, String fallbackName) {
+        if (tabs == null || tabs.isEmpty()) return 0;
+        for (int i = 0; i < tabs.size(); i++) {
+            if (name != null && name.equals(String.valueOf(tabs.get(i)))) return i;
+        }
+        for (int i = 0; i < tabs.size(); i++) {
+            if (fallbackName != null && fallbackName.equals(String.valueOf(tabs.get(i)))) return i;
+        }
+        return 0;
+    }
+
     /** True when {@code type} declares both non-static icon ({@code int[]}) and preload ({@code boolean[]}) arrays. */
     public static boolean hasTabArrayFields(Class<?> type) {
         if (type == null) {
