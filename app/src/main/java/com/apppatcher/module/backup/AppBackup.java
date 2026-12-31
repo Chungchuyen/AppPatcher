@@ -86,7 +86,9 @@ public final class AppBackup {
         if (password == null || password.length == 0) {
             root.put("encrypted", false);
             root.put("checksum", checksum);
-            root.put("payload", payload);
+            // Payload lưu dạng chuỗi nguyên văn: JSONObject không bảo đảm
+            // thứ tự khóa khi serialize lại, checksum sẽ lệch nếu lưu object.
+            root.put("payload", payloadText);
             return root.toString(2);
         }
         SecureRandom random = new SecureRandom();
@@ -147,11 +149,14 @@ public final class AppBackup {
             }
             payload = new JSONObject(payloadText);
         } else {
-            payload = root.optJSONObject("payload");
-            if (payload == null) throw new IllegalArgumentException("Thiếu dữ liệu sao lưu");
-            if (!sha256(payload.toString()).equals(expectedChecksum)) {
+            String payloadText = root.optString("payload", "");
+            if (payloadText.isEmpty()) {
+                throw new IllegalArgumentException("Thiếu dữ liệu sao lưu");
+            }
+            if (!sha256(payloadText).equals(expectedChecksum)) {
                 throw new IllegalArgumentException("Checksum không khớp, file đã hỏng");
             }
+            payload = new JSONObject(payloadText);
         }
         if (!MAGIC.equals(payload.optString("magic"))
                 || payload.optInt("format_version", -1) != FORMAT_VERSION) {

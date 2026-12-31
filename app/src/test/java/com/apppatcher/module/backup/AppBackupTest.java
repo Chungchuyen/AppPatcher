@@ -57,7 +57,7 @@ public class AppBackupTest {
     @Test
     public void tamperedPlainFileRejectedByChecksum() throws Exception {
         String text = AppBackup.encode(sample(), "1.4.6", 123L, null);
-        String tampered = text.replace("\"a,b\"", "\"x,y\"");
+        String tampered = text.replace("a,b", "x,y");
         assertThrows(Exception.class, () -> AppBackup.decode(tampered, null));
     }
 
