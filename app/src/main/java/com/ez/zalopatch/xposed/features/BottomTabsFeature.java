@@ -75,6 +75,15 @@ public final class BottomTabsFeature extends Feature {
     // must not retain a retired activity through its pager or native tab controller.
     private final WeakHashMap<Activity, LaunchHomeRequest> homeLaunches = new WeakHashMap<>();
     private final WeakHashMap<Activity, WeakReference<Object>> homeTabs = new WeakHashMap<>();
+    // v1.5.4: adapter/pager đã gắn thật. Đổi danh sách tab 5 -> 3 sau
+    // setAdapter mà không notifyDataSetChanged là Zalo văng
+    // IllegalStateException expected 5 found 3 ở populate/onMeasure.
+    private final WeakHashMap<Object, WeakReference<Object>> pagerAdapters = new WeakHashMap<>();
+    private final java.util.Set<Object> liveAdapters = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private final java.util.Set<String> hookedViewPagers = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private final AtomicBoolean deferredApplyScheduled = new AtomicBoolean(false);
+    private final AtomicBoolean notifyingPager = new AtomicBoolean(false);
 
     private static final class LaunchHomeRequest {
         boolean resumed;
@@ -584,6 +593,9 @@ public final class BottomTabsFeature extends Feature {
             @Override
             public void after(XpHooks.HookParam param) {
                 try {
+                    synchronized (pagerAdapters) {
+                        liveAdapters.add(param.thisObject);
+                    }
                     Object state = applyCurrentSingletonState(mainTabClass);
                     if (state == null) {
                         return;
@@ -608,6 +620,88 @@ public final class BottomTabsFeature extends Feature {
             }
         };
         XpHooks.hookAllConstructors(FEATURE_CONSUMERS, adapterClass, pagerBefore, pagerAfter);
+        hookViewPagerSetAdapter(mainTabClass, adapterClass);
+    }
+
+    /**
+     * Áp trạng thái tab đã lọc TRƯỚC khi ViewPager ghi nhớ số trang ở
+     * setAdapter, để expected count khớp ngay từ đầu (3 thay vì 5).
+     */
+    private void hookViewPagerSetAdapter(Class<?> mainTabClass, Class<?> adapterClass) {
+        String[] pagerNames = {
+                "androidx.viewpager.widget.ViewPager",
+                "android.support.v4.view.ViewPager"
+        };
+        for (String pagerName : pagerNames) {
+            Class<?> pagerClass = null;
+            try {
+                pagerClass = Class.forName(pagerName, false, adapterClass.getClassLoader());
+            } catch (Throwable ignored) {
+            }
+            if (pagerClass == null) pagerClass = findClassIfExists(pagerName);
+            if (pagerClass == null || !hookedViewPagers.add(pagerClass.getName())) continue;
+            XpHooks.hookAllMethods(FEATURE_CONSUMERS, pagerClass, "setAdapter",
+                    new XpHooks.Before() {
+                        @Override public void before(XpHooks.HookParam param) {
+                            applyCurrentSingletonState(mainTabClass);
+                        }
+                    },
+                    new XpHooks.After() {
+                        @Override public void after(XpHooks.HookParam param) {
+                            if (param.args.length == 1 && param.args[0] != null) {
+                                synchronized (pagerAdapters) {
+                                    pagerAdapters.put(param.thisObject,
+                                            new WeakReference<>(param.args[0]));
+                                    liveAdapters.add(param.args[0]);
+                                }
+                            }
+                        }
+                    });
+            log("ViewPager setAdapter hooked -> " + pagerClass.getName());
+        }
+    }
+
+    private boolean hasAttachedPagerInLayout() {
+        synchronized (pagerAdapters) {
+            for (Object pager : pagerAdapters.keySet()) {
+                if (pager instanceof View && ((View) pager).isInLayout()) return true;
+            }
+            return false;
+        }
+    }
+
+    private boolean hasAttachedPager() {
+        synchronized (pagerAdapters) {
+            return !pagerAdapters.isEmpty();
+        }
+    }
+
+    /** Notify mọi adapter đã gắn trên main thread, đồng bộ cùng lượt đổi danh sách. */
+    private void notifyPagerAdapters(List<Object> before, List<Object> after) {
+        if (!BottomTabsArrays.shouldNotifyPager(before, after)
+                || !notifyingPager.compareAndSet(false, true)) return;
+        try {
+            java.util.Set<Object> adapters = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+            synchronized (pagerAdapters) {
+                for (WeakReference<Object> ref : pagerAdapters.values()) {
+                    Object adapter = ref == null ? null : ref.get();
+                    if (adapter != null) adapters.add(adapter);
+                }
+                adapters.addAll(liveAdapters);
+            }
+            for (Object adapter : adapters) {
+                try {
+                    XpReflect.callMethod(adapter, "notifyDataSetChanged");
+                } catch (Throwable throwable) {
+                    log("PagerAdapter notify failed: " + throwable.getClass().getSimpleName());
+                }
+            }
+            if (!adapters.isEmpty()) {
+                log("PagerAdapter notified tabs " + before.size() + " -> " + after.size());
+            }
+        } finally {
+            notifyingPager.set(false);
+        }
     }
 
     private boolean setFirstArrayField(Object object, Class<?> arrayType, Object value) {
@@ -790,8 +884,24 @@ public final class BottomTabsFeature extends Feature {
 
     private synchronized void applyCurrentTabState(Object mainTabState) {
         if (isRebuilding()) return;
+        // v1.5.4: không đổi số tab giữa populate/onMeasure hay ngoài
+        // main thread khi pager đã gắn adapter. Hoãn sang lượt sau layout
+        // trên main thread; lượt đó đổi danh sách rồi notify đồng bộ.
+        boolean onMain = Looper.myLooper() == Looper.getMainLooper();
+        if (BottomTabsArrays.shouldDeferApply(onMain, hasAttachedPagerInLayout(), hasAttachedPager())) {
+            if (deferredApplyScheduled.compareAndSet(false, true)) {
+                WeakReference<Object> stateRef = new WeakReference<>(mainTabState);
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    deferredApplyScheduled.set(false);
+                    Object state = stateRef.get();
+                    if (state != null && !retiredForHotReload) applyCurrentTabState(state);
+                });
+            }
+            return;
+        }
         try {
             List<Object> tabs = getOriginalTabs(mainTabState);
+            List<Object> tabsBefore = new ArrayList<>(tabs);
             int[] hostIcons = (int[]) getObjectFieldOrFirstArray(
                     mainTabState, currentSymbols.iconsField, int[].class);
             boolean[] hostPreloaded = (boolean[]) getObjectFieldOrFirstArray(
@@ -902,6 +1012,9 @@ public final class BottomTabsFeature extends Feature {
                 setFirstArrayField(mainTabState, boolean[].class, filteredPreloaded);
             }
 
+            // Đổi 5 -> 3 sau setAdapter: notify ngay trong cùng lượt main
+            // thread, trước khi ViewPager populate/onMeasure kế tiếp.
+            notifyPagerAdapters(tabsBefore, filteredTabs);
             if (loggedOnce.compareAndSet(false, true)) {
                 log("Current bottom tabs -> " + stringifyTabs(filteredTabs)
                         + " flags discoveryHidden=" + hideDiscovery

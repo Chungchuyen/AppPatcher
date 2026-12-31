@@ -2,6 +2,7 @@ package com.ez.zalopatch;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -19,6 +20,19 @@ public class BottomTabsArraysTest {
         assertEquals(3, result.icons.length);
         assertEquals(5, result.icons[2]);
         assertEquals(3, result.preloaded.length);
+    }
+
+    @Test
+    public void fiveToThreeTabsMustNotifyPagerAdapter() {
+        List<String> before = List.of("MESSAGE", "PHONEBOOK", "DISCOVERY", "TIMELINE", "ME");
+        List<String> after = List.of("MESSAGE", "PHONEBOOK", "ME");
+        assertTrue(BottomTabsArrays.shouldNotifyPager(before, after));
+        assertFalse(BottomTabsArrays.shouldNotifyPager(after, after));
+        // Giữa onMeasure/populate hoặc ngoài main thread: hoãn, không đổi tại chỗ.
+        assertTrue(BottomTabsArrays.shouldDeferApply(true, true, true));
+        assertTrue(BottomTabsArrays.shouldDeferApply(false, false, true));
+        assertFalse(BottomTabsArrays.shouldDeferApply(true, false, true));
+        assertFalse(BottomTabsArrays.shouldDeferApply(false, true, false));
     }
 
     @Test
