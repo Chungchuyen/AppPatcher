@@ -330,3 +330,9 @@
   Hộp thoại buộc dừng giữ masterStates đã đọc khi nạp lại; danh sách buộc
   dừng chỉ tên app + trạng thái, không package; nút hộp thoại cách nhau
   12dp.
+- Parser XML TikTok (v1.4.8): parser Android không hỗ trợ feature
+  disallow-doctype-decl, gọi setFeature trần làm khôi phục dừng ở phân
+  tích file sau ghi. Chống XXE bằng chặn thẳng DOCTYPE + tắt mở rộng
+  thực thể, feature tuỳ chọn bọc try/catch từng cái (PrefsXml, có unit
+  test parse XML thật gồm khóa lạ). Quay lui TikTok tuyệt đối không xoá
+  file cấu hình: chưa có file trước khôi phục thì ghi XML trống tại chỗ.

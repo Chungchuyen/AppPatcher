@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.apppatcher.module.BuildConfig
 import com.apppatcher.module.backup.AppBackup
 import com.apppatcher.module.backup.ForceStopPolicy
+import com.apppatcher.module.backup.PrefsXml
 import com.ez.zalopatch.SettingsBackup
 import com.ez.zalopatch.SettingsStore
 import com.ez.zalopatch.TranslationApiConfig
@@ -58,7 +59,6 @@ import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import javax.xml.parsers.DocumentBuilderFactory
 
 // Sao lưu/khôi phục toàn bộ cấu hình + buộc dừng app đang hook (v1.4.6).
 // Hai mục riêng trong Cài đặt theo chốt của Nguyễn; hộp thoại sau khôi
@@ -190,37 +190,11 @@ private fun readTikTokXml(pkg: String): String? {
     }
 }
 
-/** Parse XML shared_prefs thành map có kiểu; giữ cả key lạ để ghi merge. */
+/** Parse XML shared_prefs (v1.4.8: PrefsXml, parser Android không hỗ trợ
+ * feature disallow-doctype-decl nên không gọi setFeature trần nữa). */
 private fun parsePrefsXml(xml: String): LinkedHashMap<String, Any?> {
-    val factory = DocumentBuilderFactory.newInstance()
-    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-    val doc = factory.newDocumentBuilder()
-        .parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
     val out = LinkedHashMap<String, Any?>()
-    val nodes = doc.documentElement.childNodes
-    for (i in 0 until nodes.length) {
-        val node = nodes.item(i)
-        if (node.nodeType != org.w3c.dom.Node.ELEMENT_NODE) continue
-        val name = node.attributes?.getNamedItem("name")?.nodeValue ?: continue
-        val value = node.attributes?.getNamedItem("value")?.nodeValue
-        out[name] = when (node.nodeName) {
-            "boolean" -> value?.toBooleanStrictOrNull()
-            "string" -> node.textContent ?: ""
-            "int" -> value?.toIntOrNull()
-            "long" -> value?.toLongOrNull()
-            "float" -> value?.toFloatOrNull()
-            "set" -> {
-                val items = mutableListOf<String>()
-                val children = node.childNodes
-                for (j in 0 until children.length) {
-                    val child = children.item(j)
-                    if (child.nodeName == "string") items.add(child.textContent ?: "")
-                }
-                items
-            }
-            else -> null
-        }
-    }
+    for ((key, value) in PrefsXml.parse(xml)) out[key] = value
     return out
 }
 
@@ -446,34 +420,8 @@ private fun writeZalo(ctx: Context, values: Map<String, Any>,
     }
 }
 
-private fun escapeXml(s: String): String = s
-    .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    .replace("\"", "&quot;").replace("'", "&apos;")
-
-private fun serializePrefsXml(values: Map<String, Any?>): String {
-    val out = StringBuilder()
-    out.append("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n")
-    for ((key, value) in values) {
-        val name = escapeXml(key)
-        when (value) {
-            is Boolean -> out.append("    <boolean name=\"$name\" value=\"$value\" />\n")
-            is String -> out.append("    <string name=\"$name\">${escapeXml(value)}</string>\n")
-            is Int -> out.append("    <int name=\"$name\" value=\"$value\" />\n")
-            is Long -> out.append("    <long name=\"$name\" value=\"$value\" />\n")
-            is Float -> out.append("    <float name=\"$name\" value=\"$value\" />\n")
-            is List<*> -> {
-                out.append("    <set name=\"$name\">\n")
-                for (item in value) out.append(
-                    "        <string>${escapeXml(item.toString())}</string>\n")
-                out.append("    </set>\n")
-            }
-            null -> Unit
-            else -> out.append("    <string name=\"$name\">${escapeXml(value.toString())}</string>\n")
-        }
-    }
-    out.append("</map>\n")
-    return out.toString()
-}
+private fun serializePrefsXml(values: Map<String, Any?>): String =
+    PrefsXml.serialize(values)
 
 /** Chạy root kèm mã thoát + stderr để báo đúng giai đoạn hỏng. */
 private fun runSuStage(command: String): Pair<Boolean, String> = try {
@@ -540,8 +488,12 @@ private fun writeTikTok(ctx: Context, values: Map<String, Any>): String? {
                 if (writeInPlace(existingXml).first) "đã quay lui TikTok về cấu hình cũ"
                 else "quay lui TikTok chưa trọn"
             } else {
-                val (ok, _) = runSuStage("rm -f \"$file\"; sync; echo ap_removed")
-                if (ok) "đã xoá file TikTok vừa tạo" else "quay lui TikTok chưa trọn"
+                // Tuyệt đối không xoá file cấu hình TikTok (v1.4.8): trước
+                // khôi phục chưa có file thì quay lui bằng XML trống ghi
+                // tại chỗ, TikTok đọc mặc định như chưa có cấu hình.
+                if (writeInPlace(serializePrefsXml(emptyMap())).first)
+                    "đã quay lui TikTok về cấu hình trống, không xoá file"
+                else "quay lui TikTok chưa trọn"
             }
         }
         val (writeOk, writeOut) = writeInPlace(serializePrefsXml(merged))
