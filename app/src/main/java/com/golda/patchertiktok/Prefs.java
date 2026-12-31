@@ -375,7 +375,10 @@ public final class Prefs {
             context.getContentResolver().call(
                     com.apppatcher.module.TikTokSettingsProvider.URI, "report", null, extras);
         } catch (Throwable ignored) { }
-    } đọc lại riêng cờ tổng từ đĩa. Shell có thể gạt cờ này khi TikTok
+    }
+
+    /**
+     * v1.3.9: đọc lại riêng cờ tổng từ đĩa. Shell có thể gạt cờ này khi TikTok
      * đang chạy; FLAGS trong bộ nhớ sẽ cũ cho tới khi TikTok khởi động lại,
      * mà màn cài đặt phải xám đúng ngay khi mở. Chỉ đọc đúng 1 khoá nên rẻ
      * và không chạm tới các giá trị khác.
