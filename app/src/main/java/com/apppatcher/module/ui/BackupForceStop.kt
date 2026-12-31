@@ -172,7 +172,7 @@ private fun collectZalo(ctx: Context, includeApiKey: Boolean): Map<String, Any> 
     )
 }
 
-private val TIKTOK_PACKAGES_B = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+private val TIKTOK_PACKAGES_B = listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically")
 
 private fun rootOk(): Boolean = runSu("echo ap_ok")?.trim() == "ap_ok"
 
@@ -204,7 +204,10 @@ private fun collectTikTok(ctx: Context): Map<String, Any> {
     if (installedPkgs.isEmpty()) return defaults
     if (!rootOk()) throw BackupError(
         "Chưa cấp root nên không đọc được cấu hình TikTok. Không xuất file thiếu.")
-    val xml = readTikTokXml(installedPkgs.first()) ?: return defaults
+    // Gói đầu chưa có file thì thử gói còn lại, không trả mặc định vội.
+    var xml: String? = null
+    for (pkg in installedPkgs) { xml = readTikTokXml(pkg); if (xml != null) break }
+    if (xml == null) return defaults
     val stored = try {
         parsePrefsXml(xml)
     } catch (e: BackupError) {
@@ -457,8 +460,14 @@ private fun killPackageFully(pkg: String): String? {
         runSu("am force-stop $pkg; echo stopped")
         remaining = runningProcesses(pkg)
         if (remaining.isEmpty()) return null
-        val pids = remaining.joinToString(" ") { it.pid.toString() }
-        runSu("kill -9 $pids 2>/dev/null; echo killed")
+        // v1.5.0: KHÔNG kill -9 tiến trình phụ của Zalo — v1.4.9 giết phụ
+        // làm Zalo văng liên tục (watchdog dựng lại tiến trình phụ, main
+        // sập theo). am force-stop đủ đưa Zalo về trạng thái dừng; chỉ
+        // chờ kiểm chứng. App khác vẫn giết nốt tiến trình sót.
+        if (pkg != "com.zing.zalo") {
+            val pids = remaining.joinToString(" ") { it.pid.toString() }
+            runSu("kill -9 $pids 2>/dev/null; echo killed")
+        }
         Thread.sleep(300)
         remaining = runningProcesses(pkg)
         if (remaining.isEmpty()) {

@@ -78,6 +78,7 @@ public final class ModSettingsActivity extends Activity {
         super.onCreate(saved);
         try {
             Prefs.load(getApplicationContext());
+            Prefs.reloadFromDisk(getApplicationContext());
         } catch (Throwable damaged) {
             // Wrong-typed prefs must not crash the settings screen (audit T5);
             // Prefs keeps defaults and repairs values key by key on load.
@@ -187,7 +188,7 @@ public final class ModSettingsActivity extends Activity {
         super.onResume();
         // v1.3.9: cờ tổng có thể bị gạt ngoài màn chính (shell) khi TikTok đang
         // chạy — đọc lại từ đĩa rồi xám đúng ngay, không đợi mở lại màn này.
-        Prefs.reloadMaster(getApplicationContext());
+        Prefs.reloadFromDisk(getApplicationContext());
         runPageSyncs();
         refreshMasterGate();
     }

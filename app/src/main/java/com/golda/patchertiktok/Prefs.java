@@ -342,6 +342,26 @@ public final class Prefs {
      * cache kiểm tra lại file (mtime/size) và nạp lại khi file đã đổi, nên cả
      * FLAGS lẫn map trong bộ nhớ đều tươi sau lần gọi này.
      */
+    /**
+     * v1.5.0: nạp lại TOÀN BỘ cấu hình từ đĩa. Khôi phục sao lưu ghi file
+     * shared_prefs từ ngoài (root) trong khi tiến trình TikTok có thể vẫn
+     * sống hoặc sống lại ngay; load() chỉ chạy một lần nên FLAGS giữ giá
+     * trị cũ (41/89) dù file trên đĩa đã là bản khôi phục (48/89).
+     * MODE_MULTI_PROCESS bắt instance đã cache kiểm tra mtime/size và nạp
+     * lại file đã đổi, sau đó read() cập nhật mọi FLAGS/TEXTS/NUMBERS.
+     */
+    static synchronized void reloadFromDisk(Context context) {
+        if (context == null) return;
+        try {
+            SharedPreferences fresh = context.getSharedPreferences(
+                    FILE, Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);
+            preferences = fresh;
+            read(fresh);
+            startSnapshot = snapshot();
+            notifyChanged();
+        } catch (RuntimeException ignored) { }
+    }
+
     static void reloadMaster(Context context) {
         if (context == null) return;
         try {
