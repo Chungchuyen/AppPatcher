@@ -176,17 +176,44 @@ private val TIKTOK_PACKAGES_B = listOf("com.ss.android.ugc.trill", "com.zhiliaoa
 
 private fun rootOk(): Boolean = runSu("echo ap_ok")?.trim() == "ap_ok"
 
-/** Đọc file prefs TikTok bằng root (base64 để không hỏng ký tự). null = chưa có file. */
+/** Đọc file prefs TikTok bằng root (base64). null = root đọc được và file
+ *  thật sự chưa có. Root lỗi thì ném BackupError kèm stderr thật (v1.5.2:
+ *  trước đây test -f thất bại vì không có quyền cũng thành "chưa có file",
+ *  chẩn đoán báo mù). */
 private fun readTikTokXml(pkg: String): String? {
     val file = "/data/data/$pkg/shared_prefs/tiktokpatchxposed.xml"
-    val out = runSu("if [ -f \"$file\" ]; then base64 \"$file\"; else echo __AP_NO_FILE__; fi")
-        ?: throw BackupError("Không đọc được cấu hình TikTok bằng root. Không xuất file thiếu.")
-    val trimmed = out.trim()
-    if (trimmed == "__AP_NO_FILE__") return null
+    val (ok, out) = runSuStage(
+        "id; if [ -f \"$file\" ]; then echo __AP_FILE__; base64 \"$file\"; " +
+            "elif [ -d \"/data/data/$pkg/shared_prefs\" ]; then echo __AP_NO_FILE__; " +
+            "else echo __AP_NO_DIR__; ls -ld \"/data/data/$pkg\" 2>&1; fi")
+    if (!ok) throw BackupError("Root không đọc được cấu hình TikTok: $out")
+    val lines = out.lines()
+    return when {
+        lines.any { it.trim() == "__AP_NO_FILE__" } -> null
+        lines.any { it.trim() == "__AP_FILE__" } -> {
+            val encoded = lines.dropWhile { it.trim() != "__AP_FILE__" }
+                .drop(1).joinToString("").trim()
+            try {
+                String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+            } catch (e: Throwable) {
+                throw BackupError("File cấu hình TikTok đọc về bị hỏng: $out")
+            }
+        }
+        else -> throw BackupError(
+            "Root không vào được thư mục dữ liệu TikTok ($pkg): $out")
+    }
+}
+
+/** Bản chụp cấu hình TikTok hook tự báo về qua provider (v1.5.2), không root. */
+private fun tikTokBridgeSnapshot(ctx: Context): Map<String, Any?>? {
+    val prefs = ctx.getSharedPreferences(
+        com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
+    val json = prefs.getString(
+        com.apppatcher.module.TikTokSettingsProvider.KEY_SNAPSHOT, null) ?: return null
     return try {
-        String(Base64.decode(trimmed, Base64.DEFAULT), Charsets.UTF_8)
-    } catch (e: Throwable) {
-        throw BackupError("File cấu hình TikTok đọc về bị hỏng, không xuất file thiếu.")
+        jsonToMap(JSONObject(json))
+    } catch (_: Throwable) {
+        null
     }
 }
 
@@ -219,24 +246,30 @@ private fun collectTikTok(ctx: Context): Map<String, Any> {
     val defaults = defaultsFor("tiktok")
     val installedPkgs = TIKTOK_PACKAGES_B.filter { installed(ctx, it) }
     if (installedPkgs.isEmpty()) return defaults
-    if (!rootOk()) throw BackupError(
-        "Chưa cấp root nên không đọc được cấu hình TikTok. Không xuất file thiếu.")
-    for (pkg in installedPkgs) repairTikTokPerms(pkg)
-    // Gói đầu chưa có file thì thử gói còn lại, không trả mặc định vội.
-    var xml: String? = null
-    for (pkg in installedPkgs) { xml = readTikTokXml(pkg); if (xml != null) break }
-    if (xml == null) return defaults
-    val stored = try {
-        parsePrefsXml(xml)
-    } catch (e: BackupError) {
-        throw e
-    } catch (e: Throwable) {
-        throw BackupError("File cấu hình TikTok không đọc được (${e.message}), không xuất file thiếu.")
+    // v1.5.2: ưu tiên bản chụp hook TikTok tự báo về (không root). Root
+    // không đọc được file shared_prefs trên máy Nguyễn nên đường file chỉ
+    // là dự phòng, và không còn trả mặc định lặng lẽ khi cả hai đều mù.
+    val bridge = tikTokBridgeSnapshot(ctx)
+    val stored: Map<String, Any?> = if (bridge != null) {
+        bridge
+    } else {
+        if (!rootOk()) throw BackupError(
+            "Chưa có bản chụp cấu hình TikTok và chưa cấp root. " +
+                "Mở TikTok một lần rồi sao lưu lại. Không xuất file thiếu.")
+        var xml: String? = null
+        for (pkg in installedPkgs) { xml = readTikTokXml(pkg); if (xml != null) break }
+        if (xml == null) throw BackupError(
+            "Chưa đọc được cấu hình TikTok (chưa có bản chụp, file chưa có). " +
+                "Mở TikTok một lần rồi sao lưu lại. Không xuất file thiếu.")
+        try {
+            parsePrefsXml(xml)
+        } catch (e: Throwable) {
+            throw BackupError("File cấu hình TikTok không đọc được (${e.message}), không xuất file thiếu.")
+        }
     }
     val out = LinkedHashMap<String, Any>()
     for ((key, def) in defaults) {
         var raw = stored[key]
-        // ghost_highlights vắng mặt thì theo ghost_stories như module đọc.
         if (raw == null && key == "ghost_highlights") raw = stored["ghost_stories"]
         out[key] = normalizeValue("tiktok", key, raw ?: def, def)
     }
@@ -445,11 +478,11 @@ private fun serializePrefsXml(values: Map<String, Any?>): String =
     PrefsXml.serialize(values)
 
 /** Chạy root kèm mã thoát + stderr để báo đúng giai đoạn hỏng. */
-private fun runSuStage(command: String): Pair<Boolean, String> = try {
+private fun runSuStage(command: String, limit: Int = 300): Pair<Boolean, String> = try {
     val process = ProcessBuilder("su", "-c", command)
         .redirectErrorStream(true).start()
     val out = process.inputStream.bufferedReader().readText()
-    (process.waitFor() == 0) to out.trim().take(300)
+    (process.waitFor() == 0) to out.trim().take(limit)
 } catch (e: Throwable) {
     false to (e.message ?: "không chạy được su")
 }
@@ -501,124 +534,36 @@ private fun killPackageFully(pkg: String): String? {
 }
 
 /**
- * Ghi TikTok (v1.4.7): buộc dừng trước, merge giữ key lạ, ghi đè TẠI CHỖ
- * file hiện có (truncation giữ inode/chủ sở hữu/SELinux context như
- * sed -i của công tắc tổng đã chạy thật; file tạm + rename v1.4.6 bị
- * chặn trên máy Nguyễn). Trả null khi thành công, ngược lại lỗi theo
- * giai đoạn kèm stderr. Hỏng sau khi đã ghi thì tự quay lui TikTok về
- * XML gốc đã chụp.
+ * Ghi TikTok (v1.5.2): không ghi file bằng root nữa — root không đọc/ghi
+ * được thư mục dữ liệu TikTok trên máy Nguyễn (chẩn đoán v1.5.1). Thay vào
+ * đó đặt bản khôi phục đang chờ trong AppPatcher, buộc dừng TikTok, hook
+ * trong TikTok tự nhận và áp bằng Prefs.importJson gốc khi mở lại, rồi báo
+ * ack kèm bản chụp mới. Trả null khi đã đặt chờ + buộc dừng xong.
  */
 private fun writeTikTok(ctx: Context, values: Map<String, Any>): String? {
     val installedPkgs = TIKTOK_PACKAGES_B.filter { installed(ctx, it) }
     if (installedPkgs.isEmpty()) return null
-    if (!rootOk()) return "giai đoạn root: chưa cấp root cho AppPatcher"
-    // Giết hết tiến trình chính/phụ cả hai gói TikTok và kiểm chứng biến
-    // mất TRƯỚC khi ghi (v1.4.9): tiến trình cũ còn sống giữ map cấu hình
-    // trong bộ nhớ, ghi toàn bộ map cũ xuống file, đè mất bản vừa khôi phục.
-    for (pkg in installedPkgs) {
-        val killError = killPackageFully(pkg)
-        if (killError != null) return "giai đoạn buộc dừng TikTok: $killError"
-    }
-    for (pkg in installedPkgs) {
-        val dir = "/data/data/$pkg/shared_prefs"
-        val file = "$dir/tiktokpatchxposed.xml"
-        val existingXml = try {
-            readTikTokXml(pkg)
-        } catch (e: Throwable) {
-            return "giai đoạn đọc cấu hình cũ TikTok: ${e.message}"
-        }
-        val merged = LinkedHashMap<String, Any?>()
-        if (existingXml != null) {
-            try {
-                merged.putAll(parsePrefsXml(existingXml))
-            } catch (e: Throwable) {
-                return "giai đoạn phân tích cấu hình cũ TikTok: ${e.message}"
-            }
-        }
-        merged.putAll(values)
-        fun writeInPlace(xml: String): Pair<Boolean, String> {
-            val encoded = Base64.encodeToString(
-                xml.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            val command = if (existingXml != null) {
-                // Ghi đè tại chỗ: shell mở file cũ và cắt ngắn, không tạo
-                // inode mới nên giữ nguyên chủ sở hữu + SELinux context.
-                "printf %s '$encoded' | base64 -d > \"$file\" || exit 1; " +
-                    "rm -f \"$file.bak\"; sync; echo ap_written"
-            } else {
-                "mkdir -p \"$dir\" || exit 1; " +
-                    "printf %s '$encoded' | base64 -d > \"$file\" || exit 1; " +
-                    "uid=\$(stat -c %u \"/data/data/$pkg\"); " +
-                    "chown \$uid:\$uid \"$file\"; chmod 660 \"$file\"; " +
-                    "restorecon \"$file\" 2>/dev/null || true; " +
-                    "rm -f \"$file.bak\"; sync; echo ap_written"
-            }
-            val (ok, out) = runSuStage(command)
-            return (ok && out.contains("ap_written")) to out
-        }
-        fun rollbackTikTok(): String {
-            return if (existingXml != null) {
-                if (writeInPlace(existingXml).first) "đã quay lui TikTok về cấu hình cũ"
-                else "quay lui TikTok chưa trọn"
-            } else {
-                // Tuyệt đối không xoá file cấu hình TikTok (v1.4.8): trước
-                // khôi phục chưa có file thì quay lui bằng XML trống ghi
-                // tại chỗ, TikTok đọc mặc định như chưa có cấu hình.
-                if (writeInPlace(serializePrefsXml(emptyMap())).first)
-                    "đã quay lui TikTok về cấu hình trống, không xoá file"
-                else "quay lui TikTok chưa trọn"
-            }
-        }
-        val (writeOk, writeOut) = writeInPlace(serializePrefsXml(merged))
-        if (!writeOk) return "giai đoạn ghi tại chỗ TikTok: $writeOut; ${rollbackTikTok()}"
-        val verifyXml = try {
-            readTikTokXml(pkg)
-        } catch (e: Throwable) {
-            return "giai đoạn đọc lại TikTok: ${e.message}; ${rollbackTikTok()}"
-        } ?: return "giai đoạn đọc lại TikTok: không thấy file sau khi ghi; ${rollbackTikTok()}"
-        val verify = try {
-            parsePrefsXml(verifyXml)
-        } catch (e: Throwable) {
-            return "giai đoạn phân tích file TikTok sau ghi: ${e.message}; ${rollbackTikTok()}"
-        }
-        val defaults = defaultsFor("tiktok")
-        for ((key, value) in values) {
-            val readBack = try {
-                normalizeValue("tiktok", key, verify[key], defaults.getValue(key))
-            } catch (e: Throwable) {
-                return "giai đoạn so khớp TikTok khóa $key: ${e.message}; ${rollbackTikTok()}"
-            }
-            if (readBack != value) return "giai đoạn so khớp TikTok khóa $key: " +
-                "ghi $value đọc lại $readBack; ${rollbackTikTok()}"
-        }
-        // Chủ sở hữu/quyền/SELinux: file phải thuộc uid của TikTok, nếu
-        // lệch thì sửa rồi đọc lại so khớp lần nữa.
-        if (!repairTikTokPerms(pkg)) {
-            return "giai đoạn quyền thư mục/file TikTok; ${rollbackTikTok()}"
-        }
-        // TikTok sống lại giữa chừng có thể đã ghi đè file: giết lại và
-        // kiểm chứng cấu hình trên đĩa vẫn khớp, lệch thì báo đúng giai đoạn.
-        val revived = runningProcesses(pkg)
-        if (revived.isNotEmpty()) {
+    val json = JSONObject()
+    json.put("module", "AppPatcher")
+    json.put("version", 1)
+    for ((key, value) in values) json.put(key, value)
+    val prefs = ctx.getSharedPreferences(
+        com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
+    val id = System.currentTimeMillis()
+    val saved = prefs.edit()
+        .putString(com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING, json.toString())
+        .putLong(com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING_ID, id)
+        .putLong(com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING_AT, id)
+        .commit()
+    if (!saved) return "giai đoạn đặt bản khôi phục TikTok đang chờ: ghi không thành công"
+    // Buộc dừng để lần mở sau hook nhận bản chờ ngay lúc nạp cấu hình.
+    // Root không dùng được thì vẫn đặt chờ được, chỉ báo rõ cần mở lại tay.
+    if (rootOk()) {
+        for (pkg in installedPkgs) {
             val killError = killPackageFully(pkg)
-            if (killError != null) return "giai đoạn TikTok sống lại sau ghi: $killError"
-            val afterXml = try {
-                readTikTokXml(pkg)
-            } catch (e: Throwable) {
-                return "giai đoạn đọc lại sau khi TikTok sống lại: ${e.message}; ${rollbackTikTok()}"
-            } ?: return "giai đoạn TikTok sống lại sau ghi: mất file cấu hình; ${rollbackTikTok()}"
-            val after = try {
-                parsePrefsXml(afterXml)
-            } catch (e: Throwable) {
-                return "giai đoạn phân tích sau khi TikTok sống lại: ${e.message}; ${rollbackTikTok()}"
-            }
-            for ((key, value) in values) {
-                val readBack = try {
-                    normalizeValue("tiktok", key, after[key], defaults.getValue(key))
-                } catch (e: Throwable) {
-                    return "giai đoạn TikTok sống lại ghi đè khóa $key: ${e.message}; ${rollbackTikTok()}"
-                }
-                if (readBack != value) return "giai đoạn TikTok sống lại ghi đè khóa $key: " +
-                    "khôi phục $value, trên đĩa $readBack; ${rollbackTikTok()}"
+            if (killError != null) {
+                return "giai đoạn buộc dừng TikTok: $killError " +
+                    "(bản khôi phục đã đặt chờ, mở lại TikTok sẽ tự áp)"
             }
         }
     }
@@ -671,7 +616,7 @@ private fun restoreAll(ctx: Context, state: ServiceState,
         }
     }
     return "Đã khôi phục đủ 6 module và giao diện. " +
-        "Buộc dừng các app đích rồi mở lại để áp dụng (TikTok đã được buộc dừng khi ghi)."
+        "Mở lại TikTok để tự áp cấu hình đã khôi phục; buộc dừng các app đích còn lại rồi mở lại để áp dụng."
 }
 
 // ---------- Buộc dừng ----------
@@ -820,17 +765,38 @@ private fun listBackupFiles(ctx: Context, treeUri: Uri): List<BackupFileEntry> {
  * trên đĩa, tiến trình đang chạy. Không chứa giá trị cấu hình. */
 private fun diagnosticText(ctx: Context): String {
     val out = StringBuilder("AppPatcher ${BuildConfig.VERSION_NAME}\n")
+    val (rootOkStage, rootOut) = runSuStage("id; echo ap_root_ok")
+    out.append("root=${if (rootOkStage && rootOut.contains("ap_root_ok")) "ok" else "lỗi"}: $rootOut\n")
+    val bridge = ctx.getSharedPreferences(
+        com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
+    val snapshotAt = bridge.getLong(
+        com.apppatcher.module.TikTokSettingsProvider.KEY_SNAPSHOT_AT, 0)
+    val pendingAt = bridge.getLong(
+        com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING_AT, 0)
+    val appliedAt = bridge.getLong(
+        com.apppatcher.module.TikTokSettingsProvider.KEY_APPLIED_AT, 0)
+    fun stamp(at: Long) = if (at == 0L) "chưa có" else
+        SimpleDateFormat("HH:mm:ss dd/MM", Locale.US).format(Date(at))
+    out.append("TikTok bản chụp hook báo về: ${stamp(snapshotAt)} " +
+        "(${bridge.getString(com.apppatcher.module.TikTokSettingsProvider.KEY_SNAPSHOT_PKG, "")})\n")
+    out.append("TikTok khôi phục đang chờ: ${stamp(pendingAt)}, đã áp: ${stamp(appliedAt)}\n")
+    tikTokBridgeSnapshot(ctx)?.let { map ->
+        val defaults = defaultsFor("tiktok")
+        val on = defaults.keys.count { map[it] == true }
+        out.append("TikTok khóa bật trong bản chụp=$on/${defaults.size}\n")
+    }
     for (pkg in TIKTOK_PACKAGES_B + "com.zing.zalo") {
         out.append("\n$pkg cài=${installed(ctx, pkg)} tiến trình=" +
             runningProcesses(pkg).joinToString(",") { it.name }.ifEmpty { "không" } + "\n")
         if (pkg == "com.zing.zalo") continue
         val dir = "/data/data/$pkg/shared_prefs"
         val file = "$dir/tiktokpatchxposed.xml"
-        out.append(runSu("ls -ldZ \"$dir\" 2>&1; ls -lZ \"$file\" 2>&1; " +
-            "sha256sum \"$file\" 2>&1") ?: "không đọc được bằng root").append("\n")
+        val (lsOk, lsOut) = runSuStage(
+            "ls -ldZ \"$dir\" 2>&1; ls -lZ \"$file\" 2>&1; echo ap_ls_done")
+        out.append(if (lsOk) lsOut else "root ls lỗi: $lsOut").append("\n")
         try {
             val xml = readTikTokXml(pkg)
-            if (xml == null) out.append("file cấu hình: chưa có\n")
+            if (xml == null) out.append("file cấu hình: root đọc được thư mục, file chưa có\n")
             else {
                 val map = parsePrefsXml(xml)
                 val defaults = defaultsFor("tiktok")
@@ -841,6 +807,14 @@ private fun diagnosticText(ctx: Context): String {
             out.append("đọc file lỗi: ${e.message}\n")
         }
     }
+    // Log crash Zalo gần nhất (v1.5.2): bằng chứng máy thật khi ẩn tab văng.
+    val (logOk, logOut) = runSuStage(
+        "logcat -d -t 400 2>&1 | grep -iE 'AndroidRuntime|FATAL|com.zing.zalo' | tail -n 40; echo ap_log_done",
+        limit = 3000)
+    out.append("\nLog Zalo/AndroidRuntime gần nhất:\n")
+    out.append(if (logOk) logOut.removeSuffix("ap_log_done").trim()
+        .ifEmpty { "(trống)" } else "không đọc được logcat: $logOut")
+    out.append("\n")
     return out.toString()
 }
 

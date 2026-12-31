@@ -122,6 +122,11 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <provider
+            android:name="com.apppatcher.module.TikTokSettingsProvider"
+            android:authorities="com.apppatcher.module.tiktok"
+            android:exported="true" />
+
         <!-- Zalo -->
         <activity
             android:name="com.ez.zalopatch.StatusActivity"

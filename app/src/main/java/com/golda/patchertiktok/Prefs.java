@@ -205,6 +205,10 @@ public final class Prefs {
     private static final Map<String, Boolean> FLAGS = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile SharedPreferences preferences;
+    /** v1.5.2: context TikTok để báo bản chụp cấu hình về AppPatcher qua
+     *  provider (root không đọc được file shared_prefs trên máy Nguyễn). */
+    private static volatile Context appContext;
+    private static volatile long lastReportAt;
     /** v1.4.1: true once the master switch has been read from disk (present, or absent
      *  with the default). Until then the module is OFF — see {@link #moduleEnabledRaw()}. */
     private static volatile boolean masterRead;
@@ -316,6 +320,8 @@ public final class Prefs {
     private Prefs() { }
 
     static synchronized void load(Context context) {
+        if (context != null) appContext = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
         if (preferences != null || context == null) return;
         SharedPreferences loaded = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
         // Assign before reading: a damaged value must not leave every toggle unsavable.
@@ -327,10 +333,49 @@ public final class Prefs {
             // keeps the in-memory defaults instead of crashing TikTok/settings.
         }
         startSnapshot = snapshot();
+        applyPendingRestore();
+        reportSnapshot();
     }
 
-    /**
-     * v1.3.9: đọc lại riêng cờ tổng từ đĩa. Shell có thể gạt cờ này khi TikTok
+    /** v1.5.2: nhận bản khôi phục đang chờ từ AppPatcher và tự áp trong
+     *  tiến trình TikTok (đúng cơ chế importJson gốc), không cần root ghi
+     *  file. Áp xong báo ack kèm bản chụp mới để AppPatcher kiểm chứng. */
+    private static void applyPendingRestore() {
+        Context context = appContext;
+        if (context == null || preferences == null) return;
+        try {
+            android.os.Bundle pending = context.getContentResolver().call(
+                    com.apppatcher.module.TikTokSettingsProvider.URI,
+                    "fetch_pending", null, null);
+            if (pending == null) return;
+            String json = pending.getString("json");
+            long id = pending.getLong("id");
+            if (json == null || json.isEmpty() || id == 0) return;
+            if (!importJson(json)) return;
+            android.os.Bundle ack = new android.os.Bundle();
+            ack.putLong("id", id);
+            ack.putString("json", export());
+            ack.putString("pkg", context.getPackageName());
+            context.getContentResolver().call(
+                    com.apppatcher.module.TikTokSettingsProvider.URI, "ack", null, ack);
+        } catch (Throwable ignored) { }
+    }
+
+    /** v1.5.2: báo bản chụp cấu hình hiện tại về AppPatcher cho sao lưu. */
+    private static void reportSnapshot() {
+        Context context = appContext;
+        if (context == null || preferences == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastReportAt < 500) return;
+        lastReportAt = now;
+        try {
+            android.os.Bundle extras = new android.os.Bundle();
+            extras.putString("json", export());
+            extras.putString("pkg", context.getPackageName());
+            context.getContentResolver().call(
+                    com.apppatcher.module.TikTokSettingsProvider.URI, "report", null, extras);
+        } catch (Throwable ignored) { }
+    } đọc lại riêng cờ tổng từ đĩa. Shell có thể gạt cờ này khi TikTok
      * đang chạy; FLAGS trong bộ nhớ sẽ cũ cho tới khi TikTok khởi động lại,
      * mà màn cài đặt phải xám đúng ngay khi mở. Chỉ đọc đúng 1 khoá nên rẻ
      * và không chạm tới các giá trị khác.
@@ -372,6 +417,7 @@ public final class Prefs {
                 read(fresh);
             }
             startSnapshot = snapshot();
+            applyPendingRestore();
             notifyChanged();
         } catch (Throwable ignored) { }
     }
@@ -795,5 +841,6 @@ public final class Prefs {
     /** Each listener on its own: one that fails neither stops the others nor closes TikTok. */
     private static void notifyChanged() {
         for (Runnable listener : LISTENERS) Safe.run("settings listener", listener).run();
+        reportSnapshot();
     }
 }

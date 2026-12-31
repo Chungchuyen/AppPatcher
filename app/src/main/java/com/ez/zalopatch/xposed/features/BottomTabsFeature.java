@@ -757,9 +757,15 @@ public final class BottomTabsFeature extends Feature {
         if (methodName == null || methodName.isEmpty()) return;
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
             @Override
-            public void after(XpHooks.HookParam param) throws Throwable {
-                if (!isRebuilding()) {
-                    param.setResult(indexOf(getFilteredTabs(param.thisObject), tabName));
+            public void after(XpHooks.HookParam param) {
+                // v1.5.2: hook không bao giờ được làm Zalo văng. Lỗi đọc
+                // danh sách tab thì giữ nguyên kết quả gốc của host.
+                try {
+                    if (!isRebuilding()) {
+                        param.setResult(indexOf(getFilteredTabs(param.thisObject), tabName));
+                    }
+                } catch (Throwable throwable) {
+                    SelfCheckRegistry.markFailed(FEATURE_STATE, "index " + tabName, throwable);
                 }
             }
         });
@@ -769,15 +775,19 @@ public final class BottomTabsFeature extends Feature {
         if (methodName == null || methodName.isEmpty()) return;
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
             @Override
-            public void after(XpHooks.HookParam param) throws Throwable {
-                if (!isRebuilding()) {
-                    param.setResult(getFilteredTabs(param.thisObject).size());
+            public void after(XpHooks.HookParam param) {
+                try {
+                    if (!isRebuilding()) {
+                        param.setResult(getFilteredTabs(param.thisObject).size());
+                    }
+                } catch (Throwable throwable) {
+                    SelfCheckRegistry.markFailed(FEATURE_STATE, "size", throwable);
                 }
             }
         });
     }
 
-    private void applyCurrentTabState(Object mainTabState) {
+    private synchronized void applyCurrentTabState(Object mainTabState) {
         try {
             List<Object> tabs = getOriginalTabs(mainTabState);
             int[] hostIcons = (int[]) getObjectFieldOrFirstArray(
@@ -815,8 +825,22 @@ public final class BottomTabsFeature extends Feature {
                 filteredPreloaded = filterBooleanArray(tabs, findBooleanArray(mainTabState, tabs.size()));
             }
 
-            tabs.clear();
-            tabs.addAll(filteredTabs);
+            // v1.5.2: mảng icon/preloaded phải khớp đúng số tab còn lại,
+            // lệch là host truy cập ngoài mảng lúc khởi động nguội và văng.
+            // Không khớp thì bỏ qua lần áp này, giữ nguyên trạng thái host.
+            if (filteredTabs.isEmpty() || filteredIcons == null || filteredPreloaded == null
+                    || filteredIcons.length != filteredTabs.size()
+                    || filteredPreloaded.length != filteredTabs.size()) {
+                SelfCheckRegistry.markFailed(FEATURE_STATE, "tab arrays mismatch",
+                        new IllegalStateException("tabs=" + filteredTabs.size()
+                                + " icons=" + (filteredIcons == null ? -1 : filteredIcons.length)
+                                + " preloaded=" + (filteredPreloaded == null ? -1 : filteredPreloaded.length)));
+                return;
+            }
+            if (!tabs.equals(filteredTabs)) {
+                tabs.clear();
+                tabs.addAll(filteredTabs);
+            }
 
             int messageIndex = indexOf(filteredTabs, "MESSAGE");
             int phonebookIndex = indexOf(filteredTabs, "PHONEBOOK");
