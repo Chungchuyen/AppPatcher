@@ -75,15 +75,6 @@ public final class BottomTabsFeature extends Feature {
     // must not retain a retired activity through its pager or native tab controller.
     private final WeakHashMap<Activity, LaunchHomeRequest> homeLaunches = new WeakHashMap<>();
     private final WeakHashMap<Activity, WeakReference<Object>> homeTabs = new WeakHashMap<>();
-    // v1.5.4: adapter/pager đã gắn thật. Đổi danh sách tab 5 -> 3 sau
-    // setAdapter mà không notifyDataSetChanged là Zalo văng
-    // IllegalStateException expected 5 found 3 ở populate/onMeasure.
-    private final WeakHashMap<Object, WeakReference<Object>> pagerAdapters = new WeakHashMap<>();
-    private final java.util.Set<Object> liveAdapters = java.util.Collections.newSetFromMap(new WeakHashMap<>());
-    private final java.util.Set<String> hookedViewPagers = java.util.Collections.newSetFromMap(
-            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
-    private final AtomicBoolean deferredApplyScheduled = new AtomicBoolean(false);
-    private final AtomicBoolean notifyingPager = new AtomicBoolean(false);
 
     private static final class LaunchHomeRequest {
         boolean resumed;
@@ -593,18 +584,18 @@ public final class BottomTabsFeature extends Feature {
             @Override
             public void after(XpHooks.HookParam param) {
                 try {
-                    synchronized (pagerAdapters) {
-                        liveAdapters.add(param.thisObject);
-                    }
                     Object state = applyCurrentSingletonState(mainTabClass);
                     if (state == null) {
                         return;
                     }
-                    // v1.5.3: không ghi đè mảng đầu tiên của adapter nữa.
-                    // iconsField/preloadedField luôn rỗng nên trước đây ghi
-                    // theo kiểu đoán vào int[]/boolean[] đầu tiên, sai mảng
-                    // là hỏng dữ liệu adapter. Before-hook đã áp trạng thái
-                    // lọc trước constructor nên ghi đè ở đây là thừa.
+                    Object icons = getObjectFieldOrFirstArray(state, currentSymbols.iconsField, int[].class);
+                    Object preloaded = getObjectFieldOrFirstArray(state, currentSymbols.preloadedField, boolean[].class);
+                    if (!setObjectFieldIfExists(param.thisObject, iconsField, icons)) {
+                        setFirstArrayField(param.thisObject, int[].class, icons);
+                    }
+                    if (!setObjectFieldIfExists(param.thisObject, preloadedField, preloaded)) {
+                        setFirstArrayField(param.thisObject, boolean[].class, preloaded);
+                    }
                     if (currentConsumersLoggedOnce.compareAndSet(false, true)) {
                         log("Current bottom tab consumers hooked -> " + adapterClassName);
                     }
@@ -620,88 +611,6 @@ public final class BottomTabsFeature extends Feature {
             }
         };
         XpHooks.hookAllConstructors(FEATURE_CONSUMERS, adapterClass, pagerBefore, pagerAfter);
-        hookViewPagerSetAdapter(mainTabClass, adapterClass);
-    }
-
-    /**
-     * Áp trạng thái tab đã lọc TRƯỚC khi ViewPager ghi nhớ số trang ở
-     * setAdapter, để expected count khớp ngay từ đầu (3 thay vì 5).
-     */
-    private void hookViewPagerSetAdapter(Class<?> mainTabClass, Class<?> adapterClass) {
-        String[] pagerNames = {
-                "androidx.viewpager.widget.ViewPager",
-                "android.support.v4.view.ViewPager"
-        };
-        for (String pagerName : pagerNames) {
-            Class<?> pagerClass = null;
-            try {
-                pagerClass = Class.forName(pagerName, false, adapterClass.getClassLoader());
-            } catch (Throwable ignored) {
-            }
-            if (pagerClass == null) pagerClass = findClassIfExists(pagerName);
-            if (pagerClass == null || !hookedViewPagers.add(pagerClass.getName())) continue;
-            XpHooks.hookAllMethods(FEATURE_CONSUMERS, pagerClass, "setAdapter",
-                    new XpHooks.Before() {
-                        @Override public void before(XpHooks.HookParam param) {
-                            applyCurrentSingletonState(mainTabClass);
-                        }
-                    },
-                    new XpHooks.After() {
-                        @Override public void after(XpHooks.HookParam param) {
-                            if (param.args.length == 1 && param.args[0] != null) {
-                                synchronized (pagerAdapters) {
-                                    pagerAdapters.put(param.thisObject,
-                                            new WeakReference<>(param.args[0]));
-                                    liveAdapters.add(param.args[0]);
-                                }
-                            }
-                        }
-                    });
-            log("ViewPager setAdapter hooked -> " + pagerClass.getName());
-        }
-    }
-
-    private boolean hasAttachedPagerInLayout() {
-        synchronized (pagerAdapters) {
-            for (Object pager : pagerAdapters.keySet()) {
-                if (pager instanceof View && ((View) pager).isInLayout()) return true;
-            }
-            return false;
-        }
-    }
-
-    private boolean hasAttachedPager() {
-        synchronized (pagerAdapters) {
-            return !pagerAdapters.isEmpty();
-        }
-    }
-
-    /** Notify mọi adapter đã gắn trên main thread, đồng bộ cùng lượt đổi danh sách. */
-    private void notifyPagerAdapters(List<Object> before, List<Object> after) {
-        if (!BottomTabsArrays.shouldNotifyPager(before, after)
-                || !notifyingPager.compareAndSet(false, true)) return;
-        try {
-            java.util.Set<Object> adapters = java.util.Collections.newSetFromMap(new WeakHashMap<>());
-            synchronized (pagerAdapters) {
-                for (WeakReference<Object> ref : pagerAdapters.values()) {
-                    Object adapter = ref == null ? null : ref.get();
-                    if (adapter != null) adapters.add(adapter);
-                }
-                adapters.addAll(liveAdapters);
-            }
-            for (Object adapter : adapters) {
-                try {
-                    XpReflect.callMethod(adapter, "notifyDataSetChanged");
-                } catch (Throwable throwable) {
-                    log("PagerAdapter notify failed: " + throwable.getClass().getSimpleName());
-                }
-            }
-            if (!adapters.isEmpty()) {
-                log("PagerAdapter notified tabs " + before.size() + " -> " + after.size());
-            }
-        } finally {
-            notifyingPager.set(false);
-        }
     }
 
     private boolean setFirstArrayField(Object object, Class<?> arrayType, Object value) {
@@ -837,12 +746,8 @@ public final class BottomTabsFeature extends Feature {
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
             @Override
             public void after(XpHooks.HookParam param) {
-                try {
-                    if (!isRebuilding()) {
-                        param.setResult(!hidden);
-                    }
-                } catch (Throwable throwable) {
-                    SelfCheckRegistry.markFailed(FEATURE_STATE, "flag", throwable);
+                if (!isRebuilding()) {
+                    param.setResult(!hidden);
                 }
             }
         });
@@ -852,15 +757,9 @@ public final class BottomTabsFeature extends Feature {
         if (methodName == null || methodName.isEmpty()) return;
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
             @Override
-            public void after(XpHooks.HookParam param) {
-                // v1.5.2: hook không bao giờ được làm Zalo văng. Lỗi đọc
-                // danh sách tab thì giữ nguyên kết quả gốc của host.
-                try {
-                    if (!isRebuilding()) {
-                        param.setResult(indexOf(getFilteredTabs(param.thisObject), tabName));
-                    }
-                } catch (Throwable throwable) {
-                    SelfCheckRegistry.markFailed(FEATURE_STATE, "index " + tabName, throwable);
+            public void after(XpHooks.HookParam param) throws Throwable {
+                if (!isRebuilding()) {
+                    param.setResult(indexOf(getFilteredTabs(param.thisObject), tabName));
                 }
             }
         });
@@ -870,38 +769,17 @@ public final class BottomTabsFeature extends Feature {
         if (methodName == null || methodName.isEmpty()) return;
         XpHooks.hookAllMethods(FEATURE_STATE, mainTabClass, methodName, new XpHooks.After() {
             @Override
-            public void after(XpHooks.HookParam param) {
-                try {
-                    if (!isRebuilding()) {
-                        param.setResult(getFilteredTabs(param.thisObject).size());
-                    }
-                } catch (Throwable throwable) {
-                    SelfCheckRegistry.markFailed(FEATURE_STATE, "size", throwable);
+            public void after(XpHooks.HookParam param) throws Throwable {
+                if (!isRebuilding()) {
+                    param.setResult(getFilteredTabs(param.thisObject).size());
                 }
             }
         });
     }
 
-    private synchronized void applyCurrentTabState(Object mainTabState) {
-        if (isRebuilding()) return;
-        // v1.5.4: không đổi số tab giữa populate/onMeasure hay ngoài
-        // main thread khi pager đã gắn adapter. Hoãn sang lượt sau layout
-        // trên main thread; lượt đó đổi danh sách rồi notify đồng bộ.
-        boolean onMain = Looper.myLooper() == Looper.getMainLooper();
-        if (BottomTabsArrays.shouldDeferApply(onMain, hasAttachedPagerInLayout(), hasAttachedPager())) {
-            if (deferredApplyScheduled.compareAndSet(false, true)) {
-                WeakReference<Object> stateRef = new WeakReference<>(mainTabState);
-                new Handler(Looper.getMainLooper()).post(() -> {
-                    deferredApplyScheduled.set(false);
-                    Object state = stateRef.get();
-                    if (state != null && !retiredForHotReload) applyCurrentTabState(state);
-                });
-            }
-            return;
-        }
+    private void applyCurrentTabState(Object mainTabState) {
         try {
             List<Object> tabs = getOriginalTabs(mainTabState);
-            List<Object> tabsBefore = new ArrayList<>(tabs);
             int[] hostIcons = (int[]) getObjectFieldOrFirstArray(
                     mainTabState, currentSymbols.iconsField, int[].class);
             boolean[] hostPreloaded = (boolean[]) getObjectFieldOrFirstArray(
@@ -937,22 +815,8 @@ public final class BottomTabsFeature extends Feature {
                 filteredPreloaded = filterBooleanArray(tabs, findBooleanArray(mainTabState, tabs.size()));
             }
 
-            // v1.5.2: mảng icon/preloaded phải khớp đúng số tab còn lại,
-            // lệch là host truy cập ngoài mảng lúc khởi động nguội và văng.
-            // Không khớp thì bỏ qua lần áp này, giữ nguyên trạng thái host.
-            if (filteredTabs.isEmpty() || filteredIcons == null || filteredPreloaded == null
-                    || filteredIcons.length != filteredTabs.size()
-                    || filteredPreloaded.length != filteredTabs.size()) {
-                SelfCheckRegistry.markFailed(FEATURE_STATE, "tab arrays mismatch",
-                        new IllegalStateException("tabs=" + filteredTabs.size()
-                                + " icons=" + (filteredIcons == null ? -1 : filteredIcons.length)
-                                + " preloaded=" + (filteredPreloaded == null ? -1 : filteredPreloaded.length)));
-                return;
-            }
-            if (!tabs.equals(filteredTabs)) {
-                tabs.clear();
-                tabs.addAll(filteredTabs);
-            }
+            tabs.clear();
+            tabs.addAll(filteredTabs);
 
             int messageIndex = indexOf(filteredTabs, "MESSAGE");
             int phonebookIndex = indexOf(filteredTabs, "PHONEBOOK");
@@ -962,26 +826,17 @@ public final class BottomTabsFeature extends Feature {
             int moreIndex = indexOf(filteredTabs, "MORE");
             int meIndex = indexOf(filteredTabs, "ME");
 
-            // v1.5.3: indexOf() nay là safeIndex không bao giờ âm (tab ẩn
-            // trỏ về Tin nhắn), nên cờ enabled phải xét tab có thật trong
-            // danh sách. Trước đây tab ẩn vẫn enabled=true trong khi đã bị
-            // gỡ khỏi danh sách, host dựng trang theo cờ là văng.
-            boolean groupPresent = containsTab(filteredTabs, "GROUP");
-            boolean timelinePresent = containsTab(filteredTabs, "TIMELINE");
-            boolean discoveryPresent = containsTab(filteredTabs, "DISCOVERY");
-            boolean morePresent = containsTab(filteredTabs, "MORE");
-            boolean mePresent = containsTab(filteredTabs, "ME");
             boolean namedPrimitiveFieldsWritten = true;
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.groupEnabledField, groupPresent);
+                    mainTabState, currentSymbols.groupEnabledField, groupIndex >= 0);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.timelineEnabledField, timelinePresent);
+                    mainTabState, currentSymbols.timelineEnabledField, timelineIndex >= 0);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.discoveryEnabledField, discoveryPresent);
+                    mainTabState, currentSymbols.discoveryEnabledField, discoveryIndex >= 0);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.moreEnabledField, morePresent);
+                    mainTabState, currentSymbols.moreEnabledField, moreIndex >= 0);
             namedPrimitiveFieldsWritten &= setBooleanFieldIfExists(
-                    mainTabState, currentSymbols.meEnabledField, mePresent);
+                    mainTabState, currentSymbols.meEnabledField, meIndex >= 0);
 
             namedPrimitiveFieldsWritten &= setIntFieldIfExists(
                     mainTabState, currentSymbols.messageIndexField, messageIndex);
@@ -1000,8 +855,8 @@ public final class BottomTabsFeature extends Feature {
             namedPrimitiveFieldsWritten &= setIntFieldIfExists(
                     mainTabState, currentSymbols.sizeField, filteredTabs.size());
             if (!namedPrimitiveFieldsWritten) {
-                setCurrentStatePrimitiveFieldsByShape(mainTabState, groupPresent, timelinePresent,
-                        discoveryPresent, morePresent, mePresent, messageIndex, phonebookIndex,
+                setCurrentStatePrimitiveFieldsByShape(mainTabState, groupIndex >= 0, timelineIndex >= 0,
+                        discoveryIndex >= 0, moreIndex >= 0, meIndex >= 0, messageIndex, phonebookIndex,
                         groupIndex, discoveryIndex, timelineIndex, moreIndex, meIndex, filteredTabs.size());
             }
 
@@ -1012,9 +867,6 @@ public final class BottomTabsFeature extends Feature {
                 setFirstArrayField(mainTabState, boolean[].class, filteredPreloaded);
             }
 
-            // Đổi 5 -> 3 sau setAdapter: notify ngay trong cùng lượt main
-            // thread, trước khi ViewPager populate/onMeasure kế tiếp.
-            notifyPagerAdapters(tabsBefore, filteredTabs);
             if (loggedOnce.compareAndSet(false, true)) {
                 log("Current bottom tabs -> " + stringifyTabs(filteredTabs)
                         + " flags discoveryHidden=" + hideDiscovery
@@ -1143,8 +995,7 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private boolean containsTab(List<Object> tabs, String name) {
-        for (Object tab : tabs) if (name.equals(String.valueOf(tab))) return true;
-        return false;
+        return indexOf(tabs, name) >= 0;
     }
 
     private boolean setIntFieldIfExists(Object object, String fieldName, int value) {
@@ -1233,13 +1084,13 @@ public final class BottomTabsFeature extends Feature {
     }
 
     private int indexOf(List<Object> tabs, String name) {
-        // v1.5.3: khôi phục bất biến gốc của host (calibration của repo:
-        // tab vắng mặt enabled=false, index=-1). v1.5.1 trả chỉ số Tin
-        // nhắn cho tab ẩn làm 3 tab trùng vị trí 0 và cờ enabled thành
-        // true, host dựng trang theo đó là văng.
-        if (tabs == null) return -1;
+        if ((hideDiscovery && "DISCOVERY".equals(name)) || (hideTimeline && "TIMELINE".equals(name))) {
+            return -1;
+        }
         for (int i = 0; i < tabs.size(); i++) {
-            if (name != null && name.equals(String.valueOf(tabs.get(i)))) return i;
+            if (name.equals(String.valueOf(tabs.get(i)))) {
+                return i;
+            }
         }
         return -1;
     }
