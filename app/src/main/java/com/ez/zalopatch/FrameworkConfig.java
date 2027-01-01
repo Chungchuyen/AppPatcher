@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
 
 import io.github.libxposed.service.HookedTarget;
 import io.github.libxposed.service.XposedService;
-import io.github.libxposed.service.XposedServiceHelper;
+import com.apppatcher.module.XposedServiceHub;
 
 /** Module-process publication. This class never requests root or hot reloads hooks. */
 final class FrameworkConfig {
@@ -76,7 +76,7 @@ final class FrameworkConfig {
         serviceFrameworkVersionCode = transportPrefs.getLong("framework_version_code", 0L);
         serviceApiVersion = transportPrefs.getInt("api_version", 0);
         serviceFrameworkProperties = transportPrefs.getLong("framework_properties", 0L);
-        XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
+        XposedServiceHub.addListener(new XposedServiceHub.Listener() {
             @Override public void onServiceBind(XposedService bound) {
                 try {
                     long props = bound.getFrameworkProperties();

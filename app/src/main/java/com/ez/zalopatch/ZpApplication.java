@@ -8,6 +8,8 @@ import android.os.Build;
 
 import org.jspecify.annotations.Nullable;
 
+import com.apppatcher.module.XposedServiceHub;
+
 public final class ZpApplication extends Application {
     /** Replaces the start-up language after an in-app switch, so toasts and notifications follow it. */
     private volatile @Nullable Context relocalized;
@@ -32,6 +34,9 @@ public final class ZpApplication extends Application {
     public void onCreate() {
         super.onCreate();
         if (isRecordingWorker(this)) return;
+        // AppPatcher: đăng ký XposedService một lần duy nhất qua hub dùng chung
+        // cho mọi module, tránh ghi đè listener của nhau.
+        XposedServiceHub.register();
         FrameworkConfig.initialize(this);
         RuntimeStatusTraceStore.archiveCurrent(this);
         UiSettings.ensureDefaultLanguage(this);
