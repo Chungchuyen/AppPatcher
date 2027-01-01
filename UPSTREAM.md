@@ -127,7 +127,7 @@ mới mà không ghi lại hash/tag của bản đó.
 
 - Lõi `com.ez.zalopatch` thay bằng đúng mã nguồn gốc tag `v0.6.3`
   commit `6e5ee27954083257f79904fd80e14ea8137dc3b0` (main + modern),
-  kèm `symbol-schema.json`, resource còn thiếu và unit test gốc.
+  kèm `symbol-schema.json`, resource còn thiếu và resource gốc.
 - Khác gốc có chủ đích, chỉ ở điểm nối AppPatcher: import
   `R`/`BuildConfig` theo package `com.apppatcher.module`; công tắc
   tổng `module.enabled` mặc định bật và cổng dừng trong
