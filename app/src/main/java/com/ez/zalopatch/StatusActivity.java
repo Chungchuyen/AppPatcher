@@ -83,19 +83,71 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        String initialTarget = savedInstanceState != null
-                ? savedInstanceState.getString(STATE_SELECTED_PACKAGE)
-                : requestedHostPackage(getIntent());
-        selectedPackage = InstanceSelection.restore(initialTarget,
-                HostPackages.additional(getApplicationContext()));
-        pendingDocumentPackage = savedInstanceState == null ? null
-                : savedInstanceState.getString(STATE_DOCUMENT_PACKAGE);
-        super.onCreate(savedInstanceState);
-        getSupportFragmentManager().addOnBackStackChangedListener(this::updateChrome);
-        if (savedInstanceState == null) {
-            openInitialRoute(getIntent());
-        } else {
-            updateChrome();
+        try {
+            String initialTarget = savedInstanceState != null
+                    ? savedInstanceState.getString(STATE_SELECTED_PACKAGE)
+                    : requestedHostPackage(getIntent());
+            selectedPackage = InstanceSelection.restore(initialTarget,
+                    HostPackages.additional(getApplicationContext()));
+            pendingDocumentPackage = savedInstanceState == null ? null
+                    : savedInstanceState.getString(STATE_DOCUMENT_PACKAGE);
+            super.onCreate(savedInstanceState);
+            getSupportFragmentManager().addOnBackStackChangedListener(this::updateChrome);
+            if (savedInstanceState == null) {
+                openInitialRoute(getIntent());
+            } else {
+                updateChrome();
+            }
+        } catch (Throwable error) {
+            // v1.5.9: ấn vào Zalo vẫn văng sau v1.5.8 mà chưa có stack trace.
+            // Bắt lỗi ngay tại màn Zalo, ghi file log và hiện hộp thoại chia sẻ
+            // thay vì văng im lặng, để vòng sau sửa đúng chỗ log chỉ.
+            showZaloCrash(error);
+        }
+    }
+
+    void showZaloCrash(Throwable error) {
+        java.io.StringWriter trace = new java.io.StringWriter();
+        error.printStackTrace(new java.io.PrintWriter(trace));
+        String report = "AppPatcher " + BuildConfig.VERSION_NAME
+                + " (" + BuildConfig.VERSION_CODE + ")\n" + trace;
+        java.io.File file = null;
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "reports");
+            if (!dir.exists()) dir.mkdirs();
+            file = new java.io.File(dir, "zalo-crash.txt");
+            try (java.io.FileWriter writer = new java.io.FileWriter(file)) {
+                writer.write(report);
+            }
+        } catch (Exception ignored) {
+            file = null;
+        }
+        final java.io.File crashFile = file;
+        try {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Màn Zalo gặp lỗi")
+                    .setMessage(report.length() > 3000 ? report.substring(0, 3000) : report)
+                    .setPositiveButton("Chia sẻ log", (dialog, which) -> {
+                        if (crashFile != null) {
+                            try {
+                                android.net.Uri uri = androidx.core.content.FileProvider
+                                        .getUriForFile(this, "com.apppatcher.module.reports", crashFile);
+                                Intent share = new Intent(Intent.ACTION_SEND)
+                                        .setType("text/plain")
+                                        .putExtra(Intent.EXTRA_STREAM, uri)
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                startActivity(Intent.createChooser(share, "Chia sẻ log"));
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        finish();
+                    })
+                    .setNegativeButton("Đóng", (dialog, which) -> finish())
+                    .setCancelable(false)
+                    .show();
+        } catch (Throwable ignored) {
+            Toast.makeText(this, "Màn Zalo gặp lỗi: " + error, Toast.LENGTH_LONG).show();
+            finish();
         }
     }
 
@@ -114,11 +166,15 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
 
     @Override
     protected void onResume() {
-        if (!InstanceSelection.valid(selectedPackage, HostPackages.additional(moduleContext()))) {
-            selectedPackage = HostPackages.ZALO;
-            rebuildSelectedTarget();
+        try {
+            if (!InstanceSelection.valid(selectedPackage, HostPackages.additional(moduleContext()))) {
+                selectedPackage = HostPackages.ZALO;
+                rebuildSelectedTarget();
+            }
+            super.onResume();
+        } catch (Throwable error) {
+            showZaloCrash(error);
         }
-        super.onResume();
     }
 
     @Override
@@ -585,7 +641,11 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
 
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            buildScreen();
+            try {
+                buildScreen();
+            } catch (Throwable error) {
+                host().showZaloCrash(error);
+            }
         }
 
         @Override
