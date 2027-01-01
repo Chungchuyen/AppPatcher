@@ -64,10 +64,31 @@ Hiện có test JVM cho một số policy/codec quan trọng (ví dụ DexKit ca
 4. Bổ sung test policy và checklist regression cho Facebook, Messenger, Zalo, TikTok, Photos, Gmail.
 5. Sau khi có số đo, gom các sửa đổi có lợi ích xác thực thành một commit/đợt; không kích hoạt build tự động từ nhánh này.
 
+
+## Đợt tối ưu gộp v1.6.6
+
+### Đã triển khai trong source
+
+- Màn hình chính tạo snapshot danh sách package đích đã cài; các lần recomposition dùng lại snapshot thay vì gọi PackageManager lặp lại cho từng thẻ/trạng thái. Snapshot được làm mới ở sự kiện ON_RESUME để nhận biết cài/gỡ ứng dụng.
+- Tách phép tạo snapshot thành hàm thuần và bổ sung JVM test cho package trùng, package rỗng và package chưa cài.
+- Sửa README và RULES để mô tả đúng R8/minify + resource shrinking đang bật trong release.
+- Bổ sung upload APK artifact khi chạy workflow_dispatch trên nhánh khác main; không tạo GitHub Release. Push nhánh audit không khớp trigger push main.
+- Tăng phiên bản ứng dụng lên v1.6.6 / versionCode 66 theo quy tắc dự án.
+
+### Giới hạn có chủ ý
+
+- Không thay đổi ModuleBootstrap, thứ tự hook, DexKit resolver/session/cache hoặc ModuleNativeLoader: chưa có trace/benchmark trên thiết bị để chứng minh một thay đổi runtime an toàn và có lợi.
+- Chưa tuyên bố tăng tốc startup, DexKit hay native load. Những phần đó cần trace trên OnePlus Ace 3V và dữ liệu trước/sau.
+- Chưa chạy test hoặc build trong lúc chỉnh sửa.
+
+### Build pre
+
+Chọn Actions → Build APK → Run workflow trên nhánh `audit/optimization-review-2027-01-02`. Workflow chạy test trước, build một APK app chính, kiểm tra native/signature/16 KB, sau đó upload artifact 7 ngày. Không tạo Release và không build companion.
+
 ## Trạng thái
 
 - [x] Tạo nhánh rà soát mới từ `main`.
 - [x] Rà soát tĩnh cấu hình Gradle, workflow, UI shell, DexKit cache/session, native loader, bootstrap và service hub.
-- [ ] Chưa sửa mã nguồn ứng dụng.
-- [ ] Chưa chạy benchmark trên OnePlus Ace 3V.
-- [ ] Chưa chạy build/test.
+- [x] Đã cập nhật UI, test, workflow và tài liệu trong một đợt.
+- [ ] Chưa chạy benchmark trên OnePlus Ace 3V; các tối ưu startup/DexKit/native chờ số đo.
+- [ ] Chưa chạy build/test; chờ người dùng bấm Run workflow pre đúng một lần.

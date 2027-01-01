@@ -208,6 +208,8 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?,
                   onUiPref: (String, String) -> Unit, onRestored: () -> Unit) {
     val ctx = LocalContext.current
     val state = rememberServiceState()
+    // Snapshot package đích đã cài: tránh gọi PackageManager lặp lại trong mỗi lần recomposition.
+    var installedPackages by remember(ctx) { mutableStateOf(readInstalledPackages(ctx)) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // v1.3.9: công tắc tổng từng module trên màn chính. null = chưa đọc được cờ
     // (không đoán là tắt): công tắc xám, trạng thái giữ như cũ.
@@ -234,7 +236,10 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?,
     DisposableEffect(ctx) {
         val owner = ctx as? androidx.lifecycle.LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) loadMasterStates()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                installedPackages = readInstalledPackages(ctx)
+                loadMasterStates()
+            }
         }
         owner?.lifecycle?.addObserver(observer)
         onDispose { owner?.lifecycle?.removeObserver(observer) }
@@ -312,6 +317,7 @@ private fun Shell(snap: UiPrefs.Snapshot, initialModule: String?,
                 detail != null -> ModuleDetail(detail!!, state) { detail = null }
                 tab == 1 -> SettingsTab(snap, settingsListState, state, masterStates, onUiPref) { onRestored(); loadMasterStates() }
                 else -> HomeTab(state, homeListState, showStatus = true,
+                    installedPackages = installedPackages,
                     masterStates = masterStates, onMasterChange = ::onMasterChange) { m ->
                     if (m.activity != null) {
                         ctx.startActivity(Intent().setClassName(ctx, m.activity))
@@ -330,12 +336,16 @@ internal fun installed(ctx: Context, pkg: String): Boolean = try {
     ctx.packageManager.getPackageInfo(pkg, 0); true
 } catch (_: Throwable) { false }
 
-private fun moduleStatus(ctx: Context, state: ServiceState, m: ModuleInfo, masterOn: Boolean?): String {
+private fun readInstalledPackages(ctx: Context): Set<String> =
+    installedPackageSnapshot(MODULES.flatMap { it.packages }) { pkg -> installed(ctx, pkg) }
+
+private fun moduleStatus(state: ServiceState, m: ModuleInfo, masterOn: Boolean?,
+                         installedPackages: Set<String>): String {
     // v1.3.9: công tắc tổng tắt thì trạng thái là "Đã tắt", kiểm tra trước mọi
     // trạng thái khác. masterOn == null = chưa đọc được cờ — giữ trạng thái cũ,
     // không đoán là tắt.
     if (masterOn == false) return "Đã tắt"
-    val pkgs = m.packages.filter { installed(ctx, it) }
+    val pkgs = m.packages.filter { it in installedPackages }
     if (pkgs.isEmpty()) return "Chưa cài"
     if (state.service == null) return "Chưa kết nối LSPosed"
     if (pkgs.none { it in state.scope }) return "Chưa tick phạm vi"
@@ -521,7 +531,7 @@ private fun ModuleRow(m: ModuleInfo, status: String, masterOn: Boolean?,
 
 @Composable
 private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: Boolean,
-                    masterStates: Map<String, Boolean>,
+                    installedPackages: Set<String>, masterStates: Map<String, Boolean>,
                     onMasterChange: (ModuleInfo, Boolean) -> Unit,
                     onOpen: (ModuleInfo) -> Unit) {
     val ctx = LocalContext.current
@@ -539,7 +549,7 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
             GroupCard(null) {
                 val title = if (state.service != null) "Đã kết nối LSPosed" else "Chưa kết nối LSPosed"
                 val summary = (state.framework ?: "Bật AppPatcher trong LSPosed rồi mở lại") +
-                    " · Phạm vi $ticked/${MODULES.sumOf { m -> m.packages.count { installed(ctx, it) } }}"
+                    " · Phạm vi $ticked/${MODULES.sumOf { m -> m.packages.count { it in installedPackages } }}"
                 BasicComponent(title = title, summary = summary,
                     startAction = { CouiIcon(COUIIcons.Home, null, Modifier.size(24.dp), tint = accent) },
                     endActions = { TagView(text = "API 102", colors = TagViewDefaults.tagViewColors(
@@ -548,7 +558,7 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
                     cardListPosition = CardListPosition.Full)
             }
             val missing = MODULES.flatMap { it.packages }
-                .filter { installed(ctx, it) && it !in state.scope }
+                .filter { it in installedPackages && it !in state.scope }
             if (state.service != null && missing.isNotEmpty()) {
                 GroupCard(null) {
                     ArrowRow("Tick phạm vi còn thiếu", missing.joinToString(", ")) {
@@ -582,7 +592,7 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
                 CardListGroup {
                     MODULES.forEach { m ->
                         item(key = m.id) {
-                            ModuleRow(m, moduleStatus(ctx, state, m, masterStates[m.id]),
+                            ModuleRow(m, moduleStatus(state, m, masterStates[m.id], installedPackages),
                                 masterStates[m.id], { v -> onMasterChange(m, v) }) { onOpen(m) }
                         }
                     }

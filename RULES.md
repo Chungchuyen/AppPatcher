@@ -71,8 +71,8 @@
 - Giữ nguyên Java package gốc của từng module; `R`/`BuildConfig` trỏ về
   `com.apppatcher.module`. Hằng `MODULE_PACKAGE`/`setPackage` phải là
   `com.apppatcher.module`.
-- Build nhanh: không bật lint/minify/R8, chỉ `arm64-v8a`, không ghim
-  `ndkVersion`/cmake version (workflow dùng bản có sẵn trên runner).
+- Build nhanh: workflow không chạy tác vụ lint; release bật R8/minify +
+  resource shrinking, chỉ `arm64-v8a`, workflow chọn NDK có sẵn trên runner.
 - Khi giải nén bản mới để đẩy GitHub: xoá sạch thư mục project cũ trước,
   không giải nén đè (file đã bỏ sẽ sót lại và gây lỗi biên dịch).
 

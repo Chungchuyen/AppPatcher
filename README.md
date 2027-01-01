@@ -113,11 +113,13 @@ launch after a Zalo update.
 
 ## Building
 
-Pushing to `main` builds and publishes a release automatically
+Pushing to `main` runs tests, builds the APK and publishes a release
 ([`.github/workflows/build.yml`](.github/workflows/build.yml)); pull
-requests only build. The tag comes from `versionName` in
-`app/build.gradle.kts`; an existing tag fails the release job instead of
-overwriting an APK.
+requests run tests and build checks but do not publish a release. To create
+a pre-release build, open Actions → Build APK → Run workflow and select the
+working branch; the APK is uploaded as a short-lived workflow artifact and
+no GitHub Release is created. The release tag comes from `versionName` in
+`app/build.gradle.kts`.
 
 ```shell
 ./gradlew assembleRelease
@@ -128,8 +130,8 @@ keystore from GitHub Actions Secrets (`KEYSTORE_BASE64`,
 `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); no signing key or
 password is stored in this repository. A local release build needs those
 environment variables and `app/keystore/apppatcher.p12`. Builds are
-optimized for speed: no lint, no minification/R8, arm64 only, Gradle
-caching.
+optimized for speed: the workflow skips the lint task, while release builds
+enable R8 minification and resource shrinking; arm64 only, Gradle caching.
 
 ## Project structure
 
