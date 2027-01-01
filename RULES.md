@@ -348,3 +348,8 @@
   active mà cho paused/stopped dọn phiên làm hai tài khoản chuyển nhau nhắn
   tin báo "Phiên đã hết hạn". Chỉ ép cài đặt presence chính thức
   `setPresenceUserSettingEnabled=false`; vòng đời phiên giữ nguyên.
+
+- Messenger ẩn đang nhập (v1.6.4): chỉ chặn gói MQTT chủ đề `/t_st`, không
+  chặn `onCompletion` của lambda dùng chung (không kiểm tra loại hành động
+  thì hoàn tất chuyển tài khoản/phiên cũng bị nuốt, báo "Phiên đã hết hạn"
+  khi hai tài khoản nhắn nhau; sửa presence ở v1.6.3 chưa hết).

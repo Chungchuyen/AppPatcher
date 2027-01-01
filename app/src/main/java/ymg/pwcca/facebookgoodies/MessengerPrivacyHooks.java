@@ -313,29 +313,13 @@ final class MessengerPrivacyHooks {
                 }
             });
 
-            String callbackName = messenger588 ? MessengerHostBindings.type588(build, "X.6S3") : build == MessengerBuild.MESSENGER_584_1
-                    ? "X.9qD" : MessengerHostBindings.typeName(build, "X.Ak3");
-            Class<?> callback = Class.forName(callbackName, false, loader);
-            Method completion = callback.getDeclaredMethod("onCompletion", Object.class);
-            if (messenger585 || messenger586 || messenger588) {
-                hookVoid(completion, new XC_MethodHook() {
-                    @Override protected void beforeHookedMethod(MethodHookParam param) {
-                        if (typing) {
-                            param.setResult(null);
-                            bump(typingBlocked);
-                        }
-                    }
-                });
-            } else {
-                Field futureField = callback.getDeclaredField("A01");
-                futureField.setAccessible(true);
-                hookVoid(completion, new XC_MethodHook() {
-                    @Override protected void beforeHookedMethod(MethodHookParam param) throws IllegalAccessException {
-                        if (typing && cancelAndSkip(param, futureField.get(param.thisObject)))
-                            bump(typingBlocked);
-                    }
-                });
-            }
+            // v1.6.4: KHÔNG chặn onCompletion của lambda dùng chung nữa.
+            // Lớp cũ (585/586/588-591) bỏ qua MỌI lần hoàn tất của lambda
+            // đó khi ẩn đang nhập bật, không kiểm tra loại hành động như
+            // seen/story — hoàn tất chuyển tài khoản/làm mới phiên dùng
+            // chung lambda cũng bị nuốt, hai tài khoản nhắn nhau báo
+            // "Phiên đã hết hạn" (v1.6.3 sửa presence vẫn còn). Ẩn đang
+            // nhập chỉ chặn đúng gói MQTT chủ đề /t_st ở trên.
             XposedBridge.log("FacebookGoodies: Messenger typing hooks installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             recordError("Typing", failure);
