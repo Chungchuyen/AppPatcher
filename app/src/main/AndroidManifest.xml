@@ -135,7 +135,7 @@
             android:theme="@style/Theme.ZaloPatch" />
         <provider
             android:name="com.ez.zalopatch.ConfigProvider"
-            android:authorities="com.ez.zalopatch.config"
+            android:authorities="com.apppatcher.module.zalo.config"
             android:exported="true" />
         <receiver
             android:name="com.ez.zalopatch.DiagnosticCaptureTimeoutReceiver"

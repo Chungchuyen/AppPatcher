@@ -31,7 +31,7 @@ record ZaloInstance(int userId, String label, List<Integer> pids, boolean foregr
     /** Separates the {@code ps} block from the {@code pm list users} block in one probe call. */
     static final String USERS_MARKER = "---ZP_USERS---";
 
-    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
+    private static final String MODULE_PACKAGE = "com.apppatcher.module";
     private static final Pattern PACKAGE_NAME =
             Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
     private static final Pattern ANDROID_USER = Pattern.compile("^u(\\d+)_.*");

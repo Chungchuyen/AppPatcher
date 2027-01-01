@@ -51,7 +51,7 @@ import com.ez.zalopatch.xposed.core.XpReflect;
 
 /** Default-off native ZRTC audio recorder for one-to-one voice and video calls. */
 public final class CallRecordingFeature extends Feature {
-    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
+    private static final String MODULE_PACKAGE = "com.apppatcher.module";
     private static final String TEMP_DIRECTORY = "zalo_patch_call_recordings";
     private static final String FEATURE_HOOKS = "calls.auto_record.hooks";
     /** Callback-path diagnostic: what fired and why start did or did not happen. */

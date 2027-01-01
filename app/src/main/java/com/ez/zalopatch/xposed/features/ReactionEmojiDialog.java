@@ -58,7 +58,7 @@ final class ReactionEmojiDialog {
         void onEmoji(String emoji);
     }
 
-    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
+    private static final String MODULE_PACKAGE = "com.apppatcher.module";
     private static final int CONTENT_PADDING_HORIZONTAL_DP = 24;
     private static final int CONTENT_PADDING_BOTTOM_DP = 8;
     private static final int LABEL_PADDING_TOP_DP = 12;

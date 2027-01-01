@@ -9,9 +9,9 @@ import android.os.Build;
 import android.os.Bundle;
 
 public final class ModuleIpcContract {
-    public static final String MODULE_PACKAGE = "com.ez.zalopatch";
+    public static final String MODULE_PACKAGE = "com.apppatcher.module";
     public static final String TARGET_PACKAGE = "com.zing.zalo";
-    public static final String AUTHORITY = "com.ez.zalopatch.config";
+    public static final String AUTHORITY = "com.apppatcher.module.zalo.config";
     public static final String SELF_CHECK_RECEIVER_CLASS = MODULE_PACKAGE + ".SelfCheckReceiver";
     public static final String STATUS_ACTIVITY_CLASS = MODULE_PACKAGE + ".StatusActivity";
     public static final String PARAM_HOST_PACKAGE = "host_package";
