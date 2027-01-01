@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- v1.4.2: parent Material 3 -> AppCompat (đã gỡ thư viện Material). Các attr
-         màu kiểu Material (colorSecondary/colorSurface/...) do app tự khai báo
-         trong ap_attrs.xml nên các item dưới đây giữ nguyên giá trị. -->
-    <style name="Theme.ZaloPatch" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <!-- v1.5.8: parent Material 3 đúng gốc zalo-patch 0.6.3. v1.5.6 đưa thư viện
+         Material Views trở lại (MaterialToolbar/MaterialButton/MaterialSwitch/
+         MaterialAlertDialogBuilder...) nhưng theme còn parent AppCompat từ thời
+         gỡ Material ở v1.4.2, component Material kiểm tra theme lúc inflate và
+         ném lỗi làm văng màn Zalo ngay khi ấn vào. Các item màu zp_* bên dưới
+         giữ nguyên bảng màu AppPatcher. -->
+    <style name="Theme.ZaloPatch" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/zp_primary</item>
         <item name="colorSecondary">@color/zp_secondary</item>
         <item name="colorSurface">@color/zp_surface</item>
