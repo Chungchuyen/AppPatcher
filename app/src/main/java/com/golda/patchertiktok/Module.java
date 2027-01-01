@@ -81,7 +81,20 @@ final class Module {
         // (log, region, privacy, accent...). Hook đã đăng ký trong load()
         // vẫn trơ vì mọi callback đọc toggle qua Prefs.on() mỗi lần gọi;
         // màn cài đặt trong TikTok (SettingsEntry) vẫn mở được để bật lại.
-        if (!Prefs.on(Prefs.MODULE_ENABLED)) return;
+        if (!Prefs.on(Prefs.MODULE_ENABLED)) {
+            // v1.6.2: công tắc tổng tắt vẫn phải vào được màn cài đặt TikTok
+            // để bật lại (hàng cài đặt + theo dõi activity mở từ AppPatcher).
+            // Trước đây return tại đây nên SettingsEntry không bao giờ cài:
+            // ấn TikTok trong AppPatcher chỉ mở feed, không mở cài đặt, và
+            // không còn đường nào bật lại module.
+            if (main) {
+                run("language", () -> I18n.use(app.getResources().getConfiguration().getLocales().get(0)));
+                run("code index", () -> Discovery.init(app));
+                run("settings row", () -> SettingsEntry.install(app, loader));
+                run("code index release", Discovery::release);
+            }
+            return;
+        }
         if (main) run("log", () -> RuntimeLog.attach(app));
         if (main) run("crash log", () -> CrashLog.install(app));
         if (main && SafeMode.active()) {

@@ -414,10 +414,24 @@ internal fun runSu(command: String): String? {
 }
 
 /**
- * Đọc cờ tổng TikTok. File chưa có = BẬT (mặc định, module chưa từng lưu).
- * Đọc gói TikTok đầu tiên đã cài; ghi thì ghi cho mọi gói đã cài.
+ * Đọc cờ tổng TikTok (v1.6.2): ưu tiên cầu cấu hình không root — bản đang
+ * chờ áp (người dùng vừa gạt công tắc) rồi bản chụp hook TikTok tự báo về.
+ * Root không đọc được file shared_prefs trong dữ liệu TikTok trên máy
+ * Nguyễn (chẩn đoán v1.5.1) nên đường root cũ luôn trả null, công tắc tổng
+ * TikTok xám và không nhận diện được tình trạng. Root chỉ còn là dự phòng
+ * khi chưa có bản chụp nào (TikTok chưa mở lần nào sau khi cài module).
  */
 internal fun readTikTokMaster(ctx: Context): Boolean? {
+    val bridge = ctx.getSharedPreferences(
+        com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
+    for (key in listOf(
+        com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING,
+        com.apppatcher.module.TikTokSettingsProvider.KEY_SNAPSHOT,
+    )) {
+        val json = bridge.getString(key, null) ?: continue
+        val match = Regex("\"$TIKTOK_MASTER_KEY\"\\s*:\\s*(true|false)").find(json)
+        if (match != null) return match.groupValues[1].toBoolean()
+    }
     if (runSu("echo ap_ok")?.trim() != "ap_ok") return null
     for (pkg in TIKTOK_PACKAGES) {
         if (!installed(ctx, pkg)) continue
@@ -430,35 +444,33 @@ internal fun readTikTokMaster(ctx: Context): Boolean? {
     return null
 }
 
+/**
+ * Ghi cờ tổng TikTok qua cầu cấu hình (v1.6.2, cùng cơ chế khôi phục
+ * v1.5.2): đặt bản đang chờ chỉ chứa module_enabled, hook trong TikTok tự
+ * áp bằng Prefs.importJson gốc khi TikTok mở/mở màn cài đặt, rồi báo bản
+ * chụp mới. Gộp vào bản đang chờ sẵn có để không xoá bản khôi phục chưa áp.
+ */
 private fun writeTikTokMaster(ctx: Context, value: Boolean): Boolean {
-    if (runSu("echo ap_ok")?.trim() != "ap_ok") return false
-    val v = if (value) "true" else "false"
-    var wrote = false
-    for (pkg in TIKTOK_PACKAGES) {
-        if (!installed(ctx, pkg)) continue
-        val file = "/data/data/$pkg/shared_prefs/$TIKTOK_PREFS_FILE"
-        // 1. File đã có + có khoá: sửa đúng giá trị tại chỗ (giữ các khoá khác).
-        // 2. File đã có, chưa có khoá: chèn trước </map>.
-        // 3. File chưa có: tạo mới rồi chown/chmod/restorecon theo đúng app.
-        val command = "f=\"$file\"; " +
-            "if [ -f \"\$f\" ]; then " +
-            "if grep -q 'name=\"$TIKTOK_MASTER_KEY\"' \"\$f\"; then " +
-            "sed -i 's|name=\"$TIKTOK_MASTER_KEY\" value=\"[a-z]*\"|name=\"$TIKTOK_MASTER_KEY\" value=\"$v\"|' \"\$f\"; " +
-            "else sed -i 's|</map>|    <boolean name=\"$TIKTOK_MASTER_KEY\" value=\"$v\" /></map>|' \"\$f\"; fi; " +
-            "else mkdir -p \"/data/data/$pkg/shared_prefs\"; " +
-            "printf '%s\\n' '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>' '<map>' " +
-            "'    <boolean name=\"$TIKTOK_MASTER_KEY\" value=\"$v\" />' '</map>' > \"\$f\"; " +
-            "uid=\$(stat -c %u \"/data/data/$pkg\"); chown \$uid:\$uid \"\$f\"; chmod 660 \"\$f\"; " +
-            "restorecon \"\$f\" 2>/dev/null || true; " +
-            "fi"
-        if (runSu(command) == null) return false
-        wrote = true
-    }
-    if (!wrote) return false
-    // Đọc lại để chắc chắn đã ghi đúng (tương đương commit() trả về).
-    return readTikTokMaster(ctx) == value
+    if (TIKTOK_PACKAGES.none { installed(ctx, it) }) return false
+    return try {
+        val bridge = ctx.getSharedPreferences(
+            com.apppatcher.module.TikTokSettingsProvider.PREFS, Context.MODE_PRIVATE)
+        val json = try {
+            org.json.JSONObject(
+                bridge.getString(
+                    com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING, null) ?: "{}")
+        } catch (_: Throwable) { org.json.JSONObject() }
+        json.put("module", "AppPatcher")
+        json.put("version", 1)
+        json.put(TIKTOK_MASTER_KEY, value)
+        val id = System.currentTimeMillis()
+        bridge.edit()
+            .putString(com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING, json.toString())
+            .putLong(com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING_ID, id)
+            .putLong(com.apppatcher.module.TikTokSettingsProvider.KEY_PENDING_AT, id)
+            .commit() && readTikTokMaster(ctx) == value
+    } catch (_: Throwable) { false }
 }
-
 
 @Composable
 private fun ScreenTitle(text: String, accentName: Boolean = false) {
@@ -527,7 +539,7 @@ private fun HomeTab(state: ServiceState, listState: LazyListState, showStatus: B
             GroupCard(null) {
                 val title = if (state.service != null) "Đã kết nối LSPosed" else "Chưa kết nối LSPosed"
                 val summary = (state.framework ?: "Bật AppPatcher trong LSPosed rồi mở lại") +
-                    " · Phạm vi $ticked/7"
+                    " · Phạm vi $ticked/${MODULES.sumOf { m -> m.packages.count { installed(ctx, it) } }}"
                 BasicComponent(title = title, summary = summary,
                     startAction = { CouiIcon(COUIIcons.Home, null, Modifier.size(24.dp), tint = accent) },
                     endActions = { TagView(text = "API 102", colors = TagViewDefaults.tagViewColors(
