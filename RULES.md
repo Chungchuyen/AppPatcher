@@ -342,3 +342,9 @@
   component: hẹn `ZaloArtifactJobService` ném IllegalArgumentException, ấn
   module Zalo văng (v1.5.6–v1.5.9, log zalo-crash). Mọi component dựng tên
   bằng chuỗi phải dùng tên lớp gốc đầy đủ, đối chiếu manifest.
+
+- Messenger hai tài khoản (v1.6.3): ẩn trạng thái hoạt động không được chặn
+  vòng đời presence (`onAppActive`/`onDeviceActive`/paused/stopped) — chặn
+  active mà cho paused/stopped dọn phiên làm hai tài khoản chuyển nhau nhắn
+  tin báo "Phiên đã hết hạn". Chỉ ép cài đặt presence chính thức
+  `setPresenceUserSettingEnabled=false`; vòng đời phiên giữ nguyên.
