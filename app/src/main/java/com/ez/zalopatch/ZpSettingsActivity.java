@@ -20,7 +20,10 @@ import android.provider.Settings;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -72,6 +75,15 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         ZaloArtifactState.schedule(settingsContext());
         TweakStore.initialize(settingsContext());
         setContentView(R.layout.zp_settings_activity);
+        // targetSdk 35 draws edge-to-edge: keep the app-name card below the status bar by
+        // padding the app bar (outside the card) by the real status-bar inset. The scrolling
+        // content offsets from the app bar height, so sub-screens stay aligned.
+        View appBar = findViewById(R.id.zp_app_bar);
+        ViewCompat.setOnApplyWindowInsetsListener(appBar, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars());
+            view.setPadding(bars.left, bars.top, bars.right, view.getPaddingBottom());
+            return windowInsets;
+        });
         setSupportActionBar((MaterialToolbar) findViewById(R.id.zp_toolbar));
         boolean night = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
