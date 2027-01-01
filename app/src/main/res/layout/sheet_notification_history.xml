@@ -12,7 +12,7 @@
         android:id="@+id/zp_sheet_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAppearance="@style/TextAppearance.AppCompat.Headline"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall"
         android:textColor="@color/zp_on_surface" />
 
     <view
@@ -26,13 +26,13 @@
             android:id="@+id/zp_sheet_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="@color/zp_text_secondary" />
     </view>
 
-    <androidx.appcompat.widget.AppCompatButton
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/zp_sheet_close"
-        style="@style/Widget.AppCompat.Button.Borderless"
+        style="@style/Widget.Material3.Button.TextButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end"

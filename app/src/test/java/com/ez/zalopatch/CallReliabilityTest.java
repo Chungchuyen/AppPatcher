@@ -1,5 +1,8 @@
 package com.ez.zalopatch;
 
+import com.apppatcher.module.R;
+import com.apppatcher.module.BuildConfig;
+
 import org.junit.Test;
 
 import java.util.List;

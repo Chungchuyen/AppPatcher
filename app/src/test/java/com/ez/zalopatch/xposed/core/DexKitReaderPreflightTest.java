@@ -1,5 +1,7 @@
 package com.ez.zalopatch.xposed.core;
 
+import com.apppatcher.module.BuildConfig;
+
 import com.ez.zalopatch.DexKitOverlay;
 import com.ez.zalopatch.DexKitPasscodeFingerprint;
 import com.ez.zalopatch.SymbolProfile;

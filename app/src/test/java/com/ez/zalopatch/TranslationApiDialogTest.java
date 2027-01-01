@@ -1,5 +1,7 @@
 package com.ez.zalopatch;
 
+import com.apppatcher.module.R;
+
 import org.junit.Test;
 
 import static org.junit.Assert.*;

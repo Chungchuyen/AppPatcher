@@ -65,7 +65,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:textAppearance="@style/TextAppearance.AppCompat.Subhead" />
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
 
                 <TextView
                     android:id="@+id/zp_row_value"
@@ -73,7 +73,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/zp_row_padding_vertical"
                     android:maxWidth="@dimen/zp_row_value_max_width"
-                    android:textAppearance="@style/TextAppearance.AppCompat.Caption"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="@color/zp_text_secondary"
                     android:visibility="gone" />
             </LinearLayout>
@@ -83,7 +83,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="@color/zp_text_secondary" />
 
             <com.ez.zalopatch.ZpFlowLayout
@@ -91,6 +91,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/zp_row_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:layout_marginTop="8dp"
+                android:max="100"
+                android:progressTint="@color/zp_primary"
+                android:indeterminateTint="@color/zp_primary"
                 android:visibility="gone" />
         </LinearLayout>
 

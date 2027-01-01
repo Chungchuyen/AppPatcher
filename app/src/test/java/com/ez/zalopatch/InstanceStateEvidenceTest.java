@@ -1,5 +1,7 @@
 package com.ez.zalopatch;
 
+import com.apppatcher.module.BuildConfig;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 

@@ -37,7 +37,7 @@
                 android:paddingTop="12dp"
                 android:paddingEnd="14dp"
                 android:paddingBottom="12dp"
-                android:textAppearance="@style/TextAppearance.AppCompat.Subhead"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
                 android:textColor="@color/zp_on_surface"
                 android:textColorHint="@color/zp_text_secondary" />
         </FrameLayout>

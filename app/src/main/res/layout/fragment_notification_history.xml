@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -18,17 +19,18 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="@color/zp_text_secondary" />
 
-        <androidx.appcompat.widget.AppCompatButton
+        <com.google.android.material.chip.Chip
             android:id="@+id/zp_history_filter"
-            style="@style/Widget.AppCompat.Button.Borderless"
+            style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:drawableStart="@drawable/ic_zp_filter"
-            android:drawablePadding="8dp"
-            android:text="@string/zp_history_all" />
+            android:checkable="false"
+            android:text="@string/zp_history_all"
+            app:chipIcon="@drawable/ic_zp_filter"
+            app:chipIconVisible="true" />
     </LinearLayout>
 
     <LinearLayout
@@ -37,16 +39,16 @@
         android:gravity="end"
         android:orientation="horizontal">
 
-        <androidx.appcompat.widget.AppCompatButton
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/zp_history_export"
-            style="@style/Widget.AppCompat.Button.Borderless"
+            style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/zp_export_json" />
 
-        <androidx.appcompat.widget.AppCompatButton
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/zp_history_clear"
-            style="@style/Widget.AppCompat.Button.Borderless"
+            style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/zp_clear_history"
@@ -73,7 +75,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:padding="24dp"
-            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="@color/zp_text_secondary" />
     </FrameLayout>
 </LinearLayout>

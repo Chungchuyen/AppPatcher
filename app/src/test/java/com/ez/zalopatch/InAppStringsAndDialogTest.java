@@ -1,5 +1,7 @@
 package com.ez.zalopatch;
 
+import com.apppatcher.module.R;
+
 import org.junit.Test;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
