@@ -127,17 +127,25 @@ jobs:
           fi
           "$ZIPALIGN" -c -P 16 -v 4 "$APK"
           echo "zipalign căn trang 16 KB OK: $APK"
-      # Pre build chạy thủ công trên nhánh khác main: lưu APK để tải, không tạo Release.
-      - name: Upload APK pre-release
+      # Pre build thủ công trên nhánh khác main: phát hành APK tại GitHub Pre-release audit-latest.
+      - name: Publish pre-release
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: AppPatcher-pre-${{ github.run_number }}
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 7
-      # Không upload artifact APK cho Release chính thức: Release tạo ngay
-      # trong job build từ APK local, APK đính vào Release như cũ.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          cp "$APK" AppPatcher-pre.apk
+          sha256sum AppPatcher-pre.apk > SHA256SUMS
+          PRE_TAG="audit-latest"
+          NOTES="AUDIT_OPTIMIZATION_2027-01-02.md"
+          if gh release view "$PRE_TAG" > /dev/null 2>&1; then
+            gh release upload "$PRE_TAG" AppPatcher-pre.apk SHA256SUMS --clobber
+            gh release edit "$PRE_TAG" --title "AppPatcher Pre-release" --notes-file "$NOTES" --prerelease
+          else
+            gh release create "$PRE_TAG" AppPatcher-pre.apk SHA256SUMS --target "$GITHUB_SHA" --title "AppPatcher Pre-release" --notes-file "$NOTES" --prerelease
+          fi
+          echo "Đã tạo/cập nhật GitHub Pre-release $PRE_TAG"
+      # Release chính thức chỉ chạy trên main.
       - name: Tạo Release
         if: github.ref == 'refs/heads/main'
         env:
@@ -153,9 +161,6 @@ jobs:
           cp "$APK" "AppPatcher-$TAG.apk"
           sha256sum "AppPatcher-$TAG.apk" > SHA256SUMS
           cat SHA256SUMS
-          # Giống OnePlus Ace3V: Release đã có thì ghi đè APK/SHA256SUMS bằng
-          # bản build mới nhất, chưa có thì tạo mới; ghi chú lấy từ
-          # changelog/<tag>.md nếu có, không thì GitHub tự sinh.
           NOTES="changelog/$TAG.md"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "AppPatcher-$TAG.apk" SHA256SUMS --clobber
