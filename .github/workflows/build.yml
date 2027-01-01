@@ -42,7 +42,8 @@ jobs:
       - name: Unit test JVM thuần
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --build-cache --parallel
+          set -o pipefail
+          ./gradlew testDebugUnitTest --build-cache --parallel 2>&1 | tee /tmp/gradle.log || { grep -E "error:|FAILED|What went wrong|Execution failed|Could not|Unresolved" -A2 /tmp/gradle.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
