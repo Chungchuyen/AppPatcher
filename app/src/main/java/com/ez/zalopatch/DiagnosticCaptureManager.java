@@ -242,7 +242,7 @@ final class DiagnosticCaptureManager {
     private static PendingIntent timeoutIntent(Context context) {
         return PendingIntent.getBroadcast(context, 0,
                 new Intent().setClassName(context,
-                        ModuleIpcContract.MODULE_PACKAGE + ".DiagnosticCaptureTimeoutReceiver"),
+                        "com.ez.zalopatch.DiagnosticCaptureTimeoutReceiver"),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 

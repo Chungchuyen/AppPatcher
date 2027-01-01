@@ -336,3 +336,9 @@
   thực thể, feature tuỳ chọn bọc try/catch từng cái (PrefsXml, có unit
   test parse XML thật gồm khóa lạ). Quay lui TikTok tuyệt đối không xoá
   file cấu hình: chưa có file trước khôi phục thì ghi XML trống tại chỗ.
+- Tên lớp component Zalo (v1.6.0): lớp giữ package gốc `com.ez.zalopatch.*`,
+  `MODULE_PACKAGE` (`com.apppatcher.module`) chỉ là package của app trong
+  `ComponentName`. Ghép `MODULE_PACKAGE + ".TênLớp"` làm hệ thống không thấy
+  component: hẹn `ZaloArtifactJobService` ném IllegalArgumentException, ấn
+  module Zalo văng (v1.5.6–v1.5.9, log zalo-crash). Mọi component dựng tên
+  bằng chuỗi phải dùng tên lớp gốc đầy đủ, đối chiếu manifest.

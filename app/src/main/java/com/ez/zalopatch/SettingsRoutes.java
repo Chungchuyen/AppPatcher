@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 
 final class SettingsRoutes {
-    static final String STATUS_ACTIVITY_CLASS = ModuleIpcContract.MODULE_PACKAGE + ".StatusActivity";
+    static final String STATUS_ACTIVITY_CLASS = "com.ez.zalopatch.StatusActivity";
     static final String EXTRA_ROUTE = "settings.route";
     static final String ROUTE_DASHBOARD = "dashboard";
     static final String ROUTE_SECTION = "section";

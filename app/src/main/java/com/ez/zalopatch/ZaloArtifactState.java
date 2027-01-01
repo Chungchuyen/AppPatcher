@@ -80,7 +80,7 @@ public final class ZaloArtifactState {
         PersistableBundle extras = new PersistableBundle();
         extras.putString(JOB_HOST_PACKAGE, target);
         JobInfo job = new JobInfo.Builder(jobId(target),
-                new ComponentName(base, ModuleIpcContract.MODULE_PACKAGE + ".ZaloArtifactJobService"))
+                new ComponentName(base, "com.ez.zalopatch.ZaloArtifactJobService"))
                 .setMinimumLatency(0L)
                 .setOverrideDeadline(5_000L)
                 .setExtras(extras)

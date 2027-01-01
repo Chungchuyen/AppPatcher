@@ -11,7 +11,7 @@ final class CallRecordingFinalizationScheduler {
     static final String PROCESS_SUFFIX = ":call_recording";
     private static final int JOB_ID = 0x5a200000;
     private static final String JOB_CLASS_NAME =
-            ModuleIpcContract.MODULE_PACKAGE + ".CallRecordingFinalizationJob";
+            "com.ez.zalopatch.CallRecordingFinalizationJob";
 
     private CallRecordingFinalizationScheduler() {
     }

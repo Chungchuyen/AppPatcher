@@ -12,8 +12,11 @@ public final class ModuleIpcContract {
     public static final String MODULE_PACKAGE = "com.apppatcher.module";
     public static final String TARGET_PACKAGE = "com.zing.zalo";
     public static final String AUTHORITY = "com.apppatcher.module.zalo.config";
-    public static final String SELF_CHECK_RECEIVER_CLASS = MODULE_PACKAGE + ".SelfCheckReceiver";
-    public static final String STATUS_ACTIVITY_CLASS = MODULE_PACKAGE + ".StatusActivity";
+    // Tên lớp component giữ package gốc com.ez.zalopatch; MODULE_PACKAGE chỉ là
+    // package của app trong ComponentName, ghép hai thứ làm hệ thống không thấy
+    // component (văng màn Zalo v1.5.6–v1.5.9, log zalo-crash).
+    public static final String SELF_CHECK_RECEIVER_CLASS = "com.ez.zalopatch.SelfCheckReceiver";
+    public static final String STATUS_ACTIVITY_CLASS = "com.ez.zalopatch.StatusActivity";
     public static final String PARAM_HOST_PACKAGE = "host_package";
 
     public static final String PROVIDER_URI_STRING = "content://" + AUTHORITY;
