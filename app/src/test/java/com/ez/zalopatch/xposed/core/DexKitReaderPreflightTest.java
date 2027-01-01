@@ -33,7 +33,7 @@ public final class DexKitReaderPreflightTest {
     @Test
     public void warmTraceIdentifiesBuildAndZeroNativeWork() {
         String line = DexKitTrace.summary(99, "cache", "adopted", 0, 7);
-        assertTrue(line.startsWith("dexkit_trace host=99 build=" + com.ez.zalopatch.BuildConfig.DEXKIT_BUILD));
+        assertTrue(line.startsWith("dexkit_trace host=99 build=" + com.apppatcher.module.BuildConfig.DEXKIT_BUILD));
         assertTrue(line.endsWith("source=cache status=adopted nativeAttempts=0 elapsedMs=7"));
     }
 

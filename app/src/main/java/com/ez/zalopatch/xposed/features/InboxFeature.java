@@ -887,7 +887,7 @@ public final class InboxFeature extends Feature {
                     : null;
             android.content.res.Resources res = ReactionEmojiResources.load(ctx, override);
             return res == null ? DEFAULT_CHIP_LABELS
-                    : resolveChipLabels(res.getStringArray(com.ez.zalopatch.R.array.zp_inbox_filter_entries));
+                    : resolveChipLabels(res.getStringArray(com.apppatcher.module.R.array.zp_inbox_filter_entries));
         } catch (Throwable ignored) {
             return DEFAULT_CHIP_LABELS;
         }
