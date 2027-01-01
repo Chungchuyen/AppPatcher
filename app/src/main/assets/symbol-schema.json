@@ -3247,7 +3247,7 @@
     },
     {
       "schema_version": 1,
-      "schema_revision": 46,
+      "schema_revision": 47,
       "zalo_package": "com.zing.zalo",
       "zalo_version": {
         "min_code": 261102901,
@@ -3498,6 +3498,11 @@
         },
         "chat": {
           "message_repository_class": "cfg",
+          "online_friend_manager_class": "zxa",
+          "online_friends_method": "d",
+          "online_last_active_method": "o",
+          "online_pref_class": "mhp",
+          "online_pref_method": "P2",
           "seen_ack_class": "pc",
           "seen_ack_type_field": "a",
           "send_ack_method": "R",
@@ -3664,9 +3669,11 @@
           "open_dispatch_method": "g"
         },
         "zinstant": {
+          "ad_bind_method": "c",
           "ad_item_view_class": "com.zing.zalo.ui.widget.ZinstantAdItemView",
           "communicator_class": "com.zing.zalo.zinstant.utils.ZinstantCommunicatorHelper",
           "feed_ads_class": "com.zing.zalo.social.presentation.timeline.components.ads.FeedItemZInstantAds",
+          "feed_bind_method": "c",
           "network_methods": [
             "sendHttpRequest"
           ],

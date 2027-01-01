@@ -98,27 +98,20 @@ final class DexKitStore {
     }
 
     /**
-     * True when the entry describes the currently installed host. The digest is excluded:
-     * recomputing it on every save would defeat the lightweight check, and version plus
-     * update time plus file size already identify the installed file. A pathological
-     * same-everything replacement stays an accepted residual risk (see DexKitCache.bindsTo).
+     * True when the entry matches the currently installed host including its bounded APK header
+     * digest.
      */
-    static boolean hostMatches(DexKitCache.Entry entry, long versionCode, long lastUpdateTime,
-                               long apkSize, int queryRevision, int resolverFormat,
-                               int moduleVersion) {
-        return entry != null
-                && entry.versionCode == versionCode
-                && entry.lastUpdateTime == lastUpdateTime
-                && entry.apkSize == apkSize
-                && entry.queryRevision == queryRevision
-                && entry.resolverFormat == resolverFormat
-                && entry.moduleVersion == moduleVersion;
+    static boolean hostMatches(DexKitCache.Entry entry, long versionCode, String headerDigest,
+                               long lastUpdateTime, long apkSize, int queryRevision,
+                               int resolverFormat, int moduleVersion) {
+        return DexKitCache.bindsHeader(entry, versionCode, headerDigest, lastUpdateTime, apkSize,
+                queryRevision, resolverFormat, moduleVersion);
     }
 
     private static boolean saveUnsynchronized(StoreIo io, Context context, String json) {
         try {
             DexKitCache.Entry entry = DexKitCache.parse(json);
-            if (entry.versionCode <= 0L || entry.moduleVersion <= 0) {
+            if (entry.versionCode() <= 0L || entry.moduleVersion() <= 0) {
                 android.util.Log.i("ZaloPatch", "DexKit cache rejected: entry binding");
                 return false;
             }
@@ -126,9 +119,9 @@ final class DexKitStore {
                 // The scan reuses the previous entry as its base, so a stale module or host
                 // field here is the difference between a rebaseline and a silent drop.
                 android.util.Log.i("ZaloPatch", "DexKit cache rejected: host mismatch"
-                        + " entry=" + entry.versionCode + ":" + entry.lastUpdateTime + ":"
-                        + entry.apkSize + ":" + entry.queryRevision + ":"
-                        + entry.resolverFormat + ":" + entry.moduleVersion);
+                        + " entry=" + entry.versionCode() + ":" + entry.lastUpdateTime() + ":"
+                        + entry.apkSize() + ":" + entry.queryRevision() + ":"
+                        + entry.resolverFormat() + ":" + entry.moduleVersion());
                 releaseScanSlot(context);
                 return false;
             }
@@ -136,8 +129,8 @@ final class DexKitStore {
             if (context != null) {
                 ModulePreferences.open(context).edit()
                         .putString(KEY_SCAN_SCOPE, DexKitPilotPolicy.budgetScope(
-                                entry.versionCode, entry.lastUpdateTime, entry.queryRevision,
-                                entry.resolverFormat, entry.moduleVersion))
+                                entry.versionCode(), entry.lastUpdateTime(), entry.queryRevision(),
+                                entry.resolverFormat(), entry.moduleVersion()))
                         .putInt(KEY_SCAN_FAILURES, 0)
                         .putLong(KEY_SCAN_LAST_ATTEMPT_MS, 0L)
                         .putLong(KEY_SCAN_SLOT_MS, 0L)
@@ -235,14 +228,14 @@ final class DexKitStore {
                 normalized.commit();
             }
             DexKitPilotPolicy.ScanState state = scanState(context, now, scope);
-            if (!state.allowed) {
+            if (!state.allowed()) {
                 return state;
             }
             preferences.edit()
                     .putLong(KEY_SCAN_LAST_ATTEMPT_MS, now)
                     .putLong(KEY_SCAN_SLOT_MS, now)
                     .commit();
-            return new DexKitPilotPolicy.ScanState(true, state.failures, "");
+            return new DexKitPilotPolicy.ScanState(true, state.failures(), "");
         }
     }
 
@@ -281,10 +274,11 @@ final class DexKitStore {
     private static boolean hostMatchesCurrent(Context context, DexKitCache.Entry entry) {
         try {
             ZaloArtifactIdentity current = ZaloArtifactIdentity.capture(context, false);
-            long apkSize = current.sourceDir == null ? -1L
-                    : new File(current.sourceDir).length();
-            return hostMatches(entry, current.versionCode, current.lastUpdateTime, apkSize,
-                    DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
+            File apk = current.sourceDir == null ? null : new File(current.sourceDir);
+            long apkSize = apk == null ? -1L : apk.length();
+            String headerDigest = apk == null ? "" : HashUtils.apkHeaderDigest(apk);
+            return hostMatches(entry, current.versionCode, headerDigest, current.lastUpdateTime,
+                    apkSize, DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                     BuildConfig.VERSION_CODE);
         } catch (Throwable ignored) {
             return false;

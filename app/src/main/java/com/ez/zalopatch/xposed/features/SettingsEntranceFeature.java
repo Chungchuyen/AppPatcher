@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -19,8 +18,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
-import androidx.core.content.ContextCompat;
 
 import com.apppatcher.module.BuildConfig;
 import com.ez.zalopatch.EmbeddedConfig;
@@ -217,7 +214,7 @@ public final class SettingsEntranceFeature extends Feature {
     }
 
     private View buildEntranceRow(Context context, LinearLayout container) {
-        String title = "AppPatcher · Zalo";
+        String title = "Zalo Patch";
         String subtitle = entranceSubtitle(context);
         View nativeRow = tryBuildListItemSetting(context, container, title, subtitle);
         if (nativeRow != null) {
@@ -235,18 +232,18 @@ public final class SettingsEntranceFeature extends Feature {
         int pending = EmbeddedConfig.pendingCount(context, HookConfig.loadedSnapshotValues());
         if (pending > 0) {
             String tail = res != null ? res.getQuantityString(R.plurals.zp_pending_changes, pending, pending)
-                    : pending + " thay đổi đang chờ · Đóng Zalo để áp dụng";
+                    : pending + " pending · Close Zalo to apply";
             return version + " · " + tail;
         }
         String publishedId = EmbeddedConfig.publishedSnapshotId(context);
         if (!publishedId.isEmpty() && !publishedId.equals(HookConfig.snapshotId())) {
             String tail = res != null ? res.getString(R.string.zp_embedded_status_not_applied)
-                    : "Chưa áp dụng · Đóng và mở lại Zalo";
+                    : "Not applied · Close and reopen Zalo";
             return version + " · " + tail;
         }
         String tail = res != null
                 ? res.getString(R.string.zp_embedded_mode_label) + " · " + res.getString(R.string.zp_embedded_status_applied)
-                : "Nhúng · Đã áp dụng";
+                : "Embedded · Applied";
         return version + " · " + tail;
     }
 
@@ -412,7 +409,7 @@ public final class SettingsEntranceFeature extends Feature {
         }
         Resources res = loadLocalizedModuleResources(context);
         android.widget.Toast.makeText(context,
-                res != null ? res.getString(R.string.zp_embedded_companion_open_failed) : "Không thể mở ứng dụng AppPatcher",
+                res != null ? res.getString(R.string.zp_embedded_companion_open_failed) : "Could not open Zalo Patch app",
                 android.widget.Toast.LENGTH_LONG).show();
     }
 

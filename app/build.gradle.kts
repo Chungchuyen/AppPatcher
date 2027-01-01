@@ -38,8 +38,8 @@ android {
         applicationId = "com.apppatcher.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 55
-        versionName = "1.5.5"
+        versionCode = 56
+        versionName = "1.5.6"
         // Máy đích arm64: chỉ đóng gói .so arm64-v8a (DexKit + recorder guard của Zalo).
         ndk { abiFilters += "arm64-v8a" }
         // Trường BuildConfig phần Zalo cần (giữ tên/giá trị như bản gốc, trừ LSPATCH=false
@@ -289,8 +289,9 @@ dependencies {
     implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.0.0")
     implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.0.0")
 
-    // Màn hình Zalo: AppCompat + Preference (v1.4.2 bỏ thư viện Material Views).
+    // Zalo đúng gốc zalo-patch 0.6.3: AppCompat + Preference + Material Views.
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.preference:preference:1.2.1")
     // v1.4.2: StatusActivity dùng androidx.transition.Slide — trước đây được kéo
     // theo transitively qua Material, gỡ Material rồi thì phải khai trực tiếp.

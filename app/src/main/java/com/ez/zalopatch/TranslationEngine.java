@@ -72,15 +72,11 @@ public final class TranslationEngine {
         Outcome withDetected(String d) { return new Outcome(translatedText, d, actualRoute, error, failureKind, retryAfterMs, fallbackKind, fallbackError); }
     }
 
-    public static final class ModelListOutcome {
-        public final List<String> models;
-        public final String error;
-        public final FailureKind failureKind;
-
-        public ModelListOutcome(List<String> models, String error, FailureKind failureKind) {
-            this.models = Collections.unmodifiableList(Objects.requireNonNullElse(models, Collections.emptyList()));
-            this.error = Objects.requireNonNullElse(error, "");
-            this.failureKind = Objects.requireNonNullElse(failureKind, FailureKind.NONE);
+    public record ModelListOutcome(List<String> models, String error, FailureKind failureKind) {
+        public ModelListOutcome {
+            models = Collections.unmodifiableList(Objects.requireNonNullElse(models, Collections.emptyList()));
+            error = Objects.requireNonNullElse(error, "");
+            failureKind = Objects.requireNonNullElse(failureKind, FailureKind.NONE);
         }
         public boolean ok() { return error.isEmpty() && !models.isEmpty(); }
     }
@@ -110,7 +106,7 @@ public final class TranslationEngine {
         boolean configured = apiConfig != null && apiConfig.isConfigured();
         if (engineMode == TranslationModes.ENGINE_GOOGLE_FREE) return callGoogleWithFallback(text, source, target, transport);
         Outcome ai = configured ? callOpenAi(apiConfig, text, source, target, recentMessages, transport)
-                : fail(Route.AI, "Chưa cấu hình API AI tuỳ chỉnh", FailureKind.NOT_CONFIGURED, 0L);
+                : fail(Route.AI, "Custom AI API is not configured", FailureKind.NOT_CONFIGURED, 0L);
         if (engineMode == TranslationModes.ENGINE_CUSTOM_AI || ai.ok()) return ai;
         return callGoogleWithFallback(text, source, target, transport).withFallback(ai.failureKind, ai.error, ai.retryAfterMs);
     }
@@ -125,7 +121,7 @@ public final class TranslationEngine {
 
     static ModelListOutcome listModels(TranslationApiConfig apiConfig, Transport transport) {
         if (apiConfig == null || !TranslationApiConfig.validateEndpoint(apiConfig.endpoint).isEmpty() || apiConfig.apiKey.isEmpty()) {
-            return new ModelListOutcome(null, "Nhập điểm cuối và khoá API hợp lệ trước", FailureKind.AUTH);
+            return new ModelListOutcome(null, "Enter valid endpoint and API key first", FailureKind.AUTH);
         }
         HttpResponse resp = transport.send("GET", apiConfig.modelsEndpoint(), aiHeaders(apiConfig.apiKey, false), null, CONNECT_TIMEOUT_MS, MAX_MODELS_BYTES, null);
         if (!resp.is2xx()) { Outcome failed = classifyFailure(resp); return new ModelListOutcome(null, failed.error, failed.failureKind); }
@@ -134,9 +130,9 @@ public final class TranslationEngine {
             TreeSet<String> sorted = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             IntStream.range(0, data.length()).mapToObj(data::optJSONObject).filter(Objects::nonNull)
                     .map(o -> o.optString("id", "").trim()).filter(s -> !s.isEmpty()).limit(500).forEach(sorted::add);
-            return sorted.isEmpty() ? new ModelListOutcome(null, "Không có mô hình nào được trả về", FailureKind.PROTOCOL)
+            return sorted.isEmpty() ? new ModelListOutcome(null, "No models returned", FailureKind.PROTOCOL)
                     : new ModelListOutcome(new ArrayList<>(sorted), "", FailureKind.NONE);
-        } catch (Exception parseError) { return new ModelListOutcome(null, "Phản hồi mô hình không hợp lệ", FailureKind.PROTOCOL); }
+        } catch (Exception parseError) { return new ModelListOutcome(null, "Invalid models response", FailureKind.PROTOCOL); }
     }
 
     static Outcome callGoogleWithFallback(String text, String source, String target, Transport transport) {
@@ -149,7 +145,7 @@ public final class TranslationEngine {
 
     private static Outcome resolveGoogleDetected(Outcome out, TranslationLanguageDetector.Verdict local) {
         TranslationLanguageDetector.Verdict resolved = TranslationLanguageDetector.resolveProviderEvidence(local, out.detectedSourceLang);
-        return out.withDetected(resolved.isKnown() ? resolved.code : "");
+        return out.withDetected(resolved.isKnown() ? resolved.code() : "");
     }
 
     private static Outcome callGoogleEndpoint(Route route, String text, String source, String target, Transport transport) {
@@ -210,7 +206,7 @@ public final class TranslationEngine {
         Outcome out = resp.streamed ? acc.toOutcome(source) : parseOpenAiResponse(resp.body, source);
         if (out.ok() && out.detectedSourceLang.isEmpty()) {
             TranslationLanguageDetector.Verdict local = TranslationLanguageDetector.detect(text);
-            return out.withDetected(local.code);
+            return out.withDetected(local.code());
         }
         return out;
     }

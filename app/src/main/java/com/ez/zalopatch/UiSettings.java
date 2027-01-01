@@ -23,9 +23,8 @@ final class UiSettings {
     static final String LANGUAGE_ENGLISH = "en";
     static final String LANGUAGE_VIETNAMESE = "vi";
     static final String LANGUAGE_CHINESE = "zh";
-    // AppPatcher chỉ dùng tiếng Việt: mọi giá trị ngôn ngữ đã lưu (kể cả en/zh
-    // từ bản Zalo Patch riêng) đều được hiểu là tiếng Việt.
-    private static final Set<String> SUPPORTED_LANGUAGES = Set.of(LANGUAGE_VIETNAMESE);
+    private static final Set<String> SUPPORTED_LANGUAGES =
+            Set.of(LANGUAGE_ENGLISH, LANGUAGE_VIETNAMESE, LANGUAGE_CHINESE);
 
     /**
      * Module-process only: presentation preferences for the settings app itself. Deliberately not
@@ -51,8 +50,7 @@ final class UiSettings {
     }
 
     static boolean autoUpdateCheckEnabled(Context context) {
-        // AppPatcher cập nhật qua Release của chính nó, không kiểm tra bản Zalo Patch gốc.
-        return false;
+        return preferences(context).getBoolean(KEY_AUTO_UPDATE_CHECK, true);
     }
 
     static void setAutoUpdateCheckEnabled(Context context, boolean enabled) {
@@ -64,15 +62,25 @@ final class UiSettings {
     }
 
     static String language(Context context) {
-        return LANGUAGE_VIETNAMESE;
+        String stored = preferences(context).getString(KEY_LANGUAGE, "");
+        return isSupportedLanguage(stored) ? stored : languageForTags(activeApplicationTags(context));
     }
 
     static String languageForTags(String tags) {
-        return LANGUAGE_VIETNAMESE;
+        if (tags == null || tags.isEmpty()) {
+            return LANGUAGE_ENGLISH;
+        }
+        for (String rawTag : tags.split(",")) {
+            String lang = Locale.forLanguageTag(rawTag.trim()).getLanguage().toLowerCase(Locale.ROOT);
+            if (SUPPORTED_LANGUAGES.contains(lang)) {
+                return lang;
+            }
+        }
+        return LANGUAGE_ENGLISH;
     }
 
     static void setLanguage(Context context, String value) {
-        String tags = LANGUAGE_VIETNAMESE;
+        String tags = isSupportedLanguage(value) ? value : LANGUAGE_ENGLISH;
         preferences(context).edit().putString(KEY_LANGUAGE, tags).commit();
         applyApplicationLocales(context, tags);
     }
@@ -85,7 +93,7 @@ final class UiSettings {
         String tags = activeApplicationTags(context);
         String selected = languageForInitialization(preferences(context).getString(KEY_LANGUAGE, ""), tags);
         preferences(context).edit().putString(KEY_LANGUAGE, selected).commit();
-        if (!selected.equals(tags)) {
+        if (tags.isEmpty() || !selected.equals(languageForTags(tags))) {
             applyApplicationLocales(context, selected);
         }
     }
@@ -120,7 +128,8 @@ final class UiSettings {
     }
 
     static String languageForInitialization(String stored, String activeTags) {
-        return LANGUAGE_VIETNAMESE;
+        return isSupportedLanguage(stored) ? stored
+                : languageForTags(activeTags == null ? "" : activeTags);
     }
 
     private static SharedPreferences preferences(Context context) {

@@ -60,13 +60,13 @@ public final class CallRecordingImportReceiver extends BroadcastReceiver {
         try {
             CallRecordingImportProtocol.OpenedSource opened =
                     CallRecordingImportProtocol.open(sourceBinder);
-            source = opened == null ? null : opened.descriptor;
+            source = opened == null ? null : opened.descriptor();
             if (source != null
-                    && CallRecordingImportProtocol.callerAllowed(context, opened.sourceUid)) {
+                    && CallRecordingImportProtocol.callerAllowed(context, opened.sourceUid())) {
                 queued = CallRecordingStore.enqueueImport(context.getApplicationContext(),
                         source,
                         extras.getString(EXTRA_PENDING_NAME, ""),
-                        extras.getString(EXTRA_DISPLAY_NAME, "Liên hệ Zalo"),
+                        extras.getString(EXTRA_DISPLAY_NAME, "Zalo contact"),
                         extras.getString(EXTRA_PHONE_NUMBER, ""), completion);
                 if (queued) {
                     source = null;

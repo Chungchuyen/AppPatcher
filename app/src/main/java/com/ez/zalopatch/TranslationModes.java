@@ -11,11 +11,7 @@ public final class TranslationModes {
     public static final int LANG_AUTO = 0, LANG_EN = 1, LANG_VI = 2, LANG_ZH = 3, LANG_JA = 4, LANG_KO = 5;
     public static final int LANG_TH = 6, LANG_ID = 7, LANG_FR = 8, LANG_DE = 9, LANG_ES = 10, LANG_RU = 11;
 
-    public static final class Language {
-        public final int id;
-        public final String code, label;
-        Language(int id, String code, String label) { this.id = id; this.code = code; this.label = label; }
-    }
+    public record Language(int id, String code, String label) {}
 
     private static final String[] LANG_SPECS = {
             "en|English", "vi|Tiếng Việt", "zh-CN|中文 (简体)", "ja|日本語", "ko|한국어", "th|ไทย",
@@ -96,6 +92,32 @@ public final class TranslationModes {
         return CODE_LABELS.getOrDefault(normalized, CODE_LABELS.getOrDefault(baseLang(normalized), code.toUpperCase(Locale.ROOT)));
     }
 
+    private static final Map<String, String> SEARCH_ALIASES = buildSearchAliases();
+
+    private static Map<String, String> buildSearchAliases() {
+        Map<String, String> m = new HashMap<>();
+        String[] pairs = {
+                "en|english eng", "vi|vietnamese vn vnm", "zh-cn|chinese simplified mandarin cn zh",
+                "zh-tw|chinese traditional tw hk hant zh", "zh|chinese mandarin cn",
+                "ja|japanese jp jpn", "ko|korean kr kor", "th|thai", "id|indonesian indo",
+                "fr|french", "de|german deu ger", "es|spanish esp", "ru|russian rus",
+                "pt|portuguese br", "it|italian", "nl|dutch", "pl|polish", "tr|turkish",
+                "ms|malay", "cs|czech", "sv|swedish", "no|norwegian nb", "da|danish",
+                "fi|finnish", "ro|romanian", "hu|hungarian", "bg|bulgarian", "hr|croatian",
+                "sk|slovak", "sr|serbian", "ca|catalan", "kk|kazakh", "uz|uzbek", "sw|swahili"};
+        for (String p : pairs) {
+            int sep = p.indexOf('|');
+            m.put(p.substring(0, sep), p.substring(sep + 1));
+        }
+        return Collections.unmodifiableMap(m);
+    }
+
+    /** Extra English/ISO aliases so typing language names or codes always finds the entry. */
+    public static String searchAliasesForCode(String code) {
+        String norm = normalizeCode(code);
+        return SEARCH_ALIASES.getOrDefault(norm, SEARCH_ALIASES.getOrDefault(baseLang(norm), ""));
+    }
+
     public static String canonicalCode(String code) { return TranslationLanguageDetector.canonicalCode(code); }
     public static boolean sameLanguage(String a, String b) { return TranslationLanguageDetector.sameLanguage(a, b); }
     public static String normalizeCode(String code) { return TranslationLanguageDetector.normalizeCode(code); }
@@ -134,21 +156,21 @@ public final class TranslationModes {
 
     public static String guessScriptLanguage(String text) {
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(text);
-        return v.isKnown() ? v.code : "";
+        return v.isKnown() ? v.code() : "";
     }
 
     public static boolean clearlyMatchesTarget(String text, String targetCode) {
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(text);
-        return v.isKnown() && sameLanguage(v.code, targetCode);
+        return v.isKnown() && sameLanguage(v.code(), targetCode);
     }
 
     public static boolean likelyForeign(String text, String targetCode) { return likelyForeign(text, targetCode, Collections.emptySet()); }
 
     public static boolean likelyForeign(String text, String targetCode, Set<String> readLangs) {
         TranslationLanguageDetector.Verdict v = TranslationLanguageDetector.detect(text);
-        return !v.isNoProse() && (v.isKnown() ? !isReadableLanguage(v.code, targetCode, readLangs)
-                : (v.isMixed() ? v.codes.stream().anyMatch(c -> !isReadableLanguage(c, targetCode, readLangs))
-                : isNonLatinTarget(targetCode) && v.asciiWordCount >= 3));
+        return !v.isNoProse() && (v.isKnown() ? !isReadableLanguage(v.code(), targetCode, readLangs)
+                : (v.isMixed() ? v.codes().stream().anyMatch(c -> !isReadableLanguage(c, targetCode, readLangs))
+                : isNonLatinTarget(targetCode) && v.asciiWordCount() >= 3));
     }
 
     public static String attributionLabel(String route, int engineMode, String model, Locale locale) {

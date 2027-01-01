@@ -20,7 +20,7 @@ public final class TweakStore {
         // and must not be skipped because the original's module process ran first.
         String scope = HostPackages.scopeSuffix(context);
         if (!scope.isEmpty()) {
-            if (initializedScopes.contains(scope)) restrictToOwner(context);
+            if (initializedScopes.contains(scope)) makeReadable(context);
             else {
                 initializeScope(context);
                 initializedScopes.add(scope);
@@ -28,7 +28,7 @@ public final class TweakStore {
             return;
         }
         if (initialized) {
-            restrictToOwner(context);
+            makeReadable(context);
             return;
         }
         initializeScope(context);
@@ -63,14 +63,6 @@ public final class TweakStore {
             editor.putBoolean(Tweaks.KEY_HIDE_PROMO_SERVICES, false);
             changed = true;
         }
-        if (schemaVersion < 8) {
-            // v1.3.6: the call-recording probe sat on the voice path and is the
-            // prime suspect for outgoing voice going silent; force it off once
-            // on upgrade. The user can re-enable it for diagnostics (the audio
-            // callback hooks are gone, only per-call lifecycle events remain).
-            editor.putBoolean(Tweaks.KEY_CALL_RECORDING_PROBE, false);
-            changed = true;
-        }
         if (schemaVersion < Tweaks.PREFS_SCHEMA_VERSION) {
             editor.putInt(Tweaks.KEY_PREFS_SCHEMA_VERSION, Tweaks.PREFS_SCHEMA_VERSION);
             changed = true;
@@ -78,7 +70,7 @@ public final class TweakStore {
         if (changed) {
             editor.commit();
         }
-        restrictToOwner(context);
+        makeReadable(context);
     }
 
     public static SharedPreferences preferences(Context context) {
@@ -120,31 +112,19 @@ public final class TweakStore {
         editor.remove(RETIRED_ZINSTANT_LEVEL);
     }
 
-    /**
-     * The tweaks prefs hold the translation API key in clear text, so they stay
-     * MODE_PRIVATE and owner-only (audit A1). Earlier builds chmodded the data
-     * dir, shared_prefs and the prefs file world-readable for a direct-file
-     * fallback that no longer exists: the Zalo process reads configuration via
-     * LSPosed remote preferences, the ConfigProvider snapshot/IPC and the
-     * property mirror (see HookConfig), never by opening this file. Restricting
-     * in place is the migration: no data moves, existing settings and the API
-     * key are kept exactly.
-     */
-    private static void restrictToOwner(Context context) {
+    private static void makeReadable(Context context) {
         File dataDir = new File(context.getApplicationInfo().dataDir);
         File prefsDir = new File(dataDir, "shared_prefs");
-        dataDir.setReadable(true, true);
-        dataDir.setExecutable(true, true);
-        prefsDir.setReadable(true, true);
-        prefsDir.setExecutable(true, true);
-        // Every scoped tweaks file (original + clones) and its .bak sibling.
-        File[] files = prefsDir.listFiles((dir, name) ->
-                name.startsWith(Tweaks.PREFS_NAME) && (name.endsWith(".xml") || name.endsWith(".bak")));
-        if (files != null) {
-            for (File file : files) {
-                file.setReadable(true, true);
-                file.setWritable(true, true);
-            }
+        String scope = HostPackages.scopeSuffix(context);
+        File prefsFile = new File(prefsDir, Tweaks.PREFS_NAME
+                + (scope.isEmpty() ? "" : ".host." + scope) + ".xml");
+
+        dataDir.setReadable(true, false);
+        dataDir.setExecutable(true, false);
+        prefsDir.setReadable(true, false);
+        prefsDir.setExecutable(true, false);
+        if (prefsFile.exists()) {
+            prefsFile.setReadable(true, false);
         }
     }
 

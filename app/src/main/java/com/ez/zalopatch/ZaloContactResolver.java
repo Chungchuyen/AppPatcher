@@ -9,14 +9,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 public final class ZaloContactResolver {
-    public static final class Result {
-        public final String displayName;
-        public final String phoneNumber;
-
-        Result(String displayName, String phoneNumber) {
-            this.displayName = displayName;
-            this.phoneNumber = phoneNumber;
-        }
+    public record Result(String displayName, String phoneNumber) {
+        /** Never prints private content. */
+        @Override public String toString() { return "Result[hasPhone=" + !phoneNumber.isEmpty() + "]"; }
     }
 
     private ZaloContactResolver() {
@@ -121,7 +116,7 @@ public final class ZaloContactResolver {
     }
 
     private static String cleanName(String value) {
-        return value == null || value.trim().isEmpty() ? "Liên hệ Zalo" : value.trim();
+        return value == null || value.trim().isEmpty() ? "Zalo contact" : value.trim();
     }
 
     private static String cleanPhone(String value) {
@@ -141,6 +136,6 @@ public final class ZaloContactResolver {
     }
 
     private static boolean genericName(String value) {
-        return value == null || value.isEmpty() || "Liên hệ Zalo".equals(value);
+        return value == null || value.isEmpty() || "Zalo contact".equals(value);
     }
 }

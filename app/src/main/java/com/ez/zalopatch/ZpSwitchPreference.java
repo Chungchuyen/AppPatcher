@@ -39,7 +39,6 @@ public final class ZpSwitchPreference extends SwitchPreferenceCompat implements 
     @Override
     public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
         super.onBindViewHolder(holder);
-        ZpUiTheme.tintSwitches(holder.itemView);
         style.bind(holder);
     }
 }

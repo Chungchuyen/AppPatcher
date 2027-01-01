@@ -1,5 +1,7 @@
 package com.ez.zalopatch.xposed.features;
 
+import com.apppatcher.module.R;
+
 import android.app.Notification;
 import android.content.Context;
 import android.os.SystemClock;

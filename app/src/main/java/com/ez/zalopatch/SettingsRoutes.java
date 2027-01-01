@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 
 final class SettingsRoutes {
-    static final String STATUS_ACTIVITY_CLASS = "com.ez.zalopatch.StatusActivity";
+    static final String STATUS_ACTIVITY_CLASS = ModuleIpcContract.MODULE_PACKAGE + ".StatusActivity";
     static final String EXTRA_ROUTE = "settings.route";
     static final String ROUTE_DASHBOARD = "dashboard";
     static final String ROUTE_SECTION = "section";
@@ -14,6 +14,7 @@ final class SettingsRoutes {
     static final String ROUTE_HISTORY = "notification_history";
     static final String ROUTE_RULES = "notification_rules";
     static final String ROUTE_RECORDINGS = "call_recordings";
+    static final String ROUTE_CALL_RELIABILITY = "call_reliability";
     static final String ROUTE_BACKUP = "settings_backup";
     static final String ROUTE_DIAGNOSTICS = "diagnostics";
     static final String ROUTE_UPDATES = "updates";

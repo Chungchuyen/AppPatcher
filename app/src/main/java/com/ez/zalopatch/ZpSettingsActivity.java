@@ -1,9 +1,10 @@
 package com.ez.zalopatch;
 
-import com.apppatcher.module.BuildConfig;
 import com.apppatcher.module.R;
+import com.apppatcher.module.BuildConfig;
 
 import android.os.Bundle;
+import android.content.res.Configuration;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,13 +20,11 @@ import android.provider.Settings;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowCompat;
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.widget.Toolbar;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.List;
 
@@ -69,28 +68,15 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
-        // Đồng bộ Coogle/COUI theo UiPrefs (ap_ui_shared) của shell: ép
-        // sáng/tối/AMOLED + màu nổi bật trước khi dựng giao diện.
-        ZpUiTheme uiTheme = ZpUiTheme.read(getApplicationContext());
-        uiTheme.applyNightMode(this);
         super.onCreate(savedInstanceState);
-        int accentOverlay = uiTheme.accentOverlay();
-        if (accentOverlay != 0) getTheme().applyStyle(accentOverlay, true);
         ZaloArtifactState.schedule(settingsContext());
         TweakStore.initialize(settingsContext());
         setContentView(R.layout.zp_settings_activity);
-        // targetSdk 35 vẽ tràn viền: chừa thanh trạng thái/điều hướng cho
-        // toàn bộ màn hình Zalo, không để toolbar đè lên thanh trạng thái.
-        View contentRoot = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
-        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (view, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars()
-                            | WindowInsetsCompat.Type.displayCutout());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return windowInsets;
-        });
-        setSupportActionBar((Toolbar) findViewById(R.id.zp_toolbar));
-        uiTheme.applyChrome(this);
+        setSupportActionBar((MaterialToolbar) findViewById(R.id.zp_toolbar));
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(!night);
         applyBar = findViewById(R.id.zp_apply_bar);
         applyMessage = findViewById(R.id.zp_apply_message);
         applyButton = findViewById(R.id.zp_apply_button);
@@ -158,7 +144,7 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         Context target = settingsContext();
         int count = SettingsChanges.pendingCount(target);
         boolean prepare = SettingsChanges.active(target) == null
-                || SettingsChanges.active(target).moduleVersion != BuildConfig.VERSION_CODE;
+                || SettingsChanges.active(target).moduleVersion() != BuildConfig.VERSION_CODE;
         applyMessage.setText(prepare ? getString(R.string.zp_config_prepare_required)
                 : getResources().getQuantityString(R.plurals.zp_pending_changes, count, count));
         applyButton.setEnabled(!restartInFlight);
@@ -240,19 +226,19 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     }
 
     private void renderRestart(SettingsRestart.State state) {
-        boolean busy = state.phase != SettingsRestart.Phase.IDLE
-                && state.phase != SettingsRestart.Phase.DONE;
+        boolean busy = state.phase() != SettingsRestart.Phase.IDLE
+                && state.phase() != SettingsRestart.Phase.DONE;
         restartInFlight = busy;
         applyButton.setEnabled(!busy);
-        updateRestartStage(state.phase);
-        setRestartBlockerVisible(busy && state.phase != SettingsRestart.Phase.SELECT);
+        updateRestartStage(state.phase());
+        setRestartBlockerVisible(busy && state.phase() != SettingsRestart.Phase.SELECT);
         onRestartStateChanged(busy);
-        if (state.phase == SettingsRestart.Phase.SELECT && targetDialog == null) {
-            showRestartTargetDialog(state.instances);
+        if (state.phase() == SettingsRestart.Phase.SELECT && targetDialog == null) {
+            showRestartTargetDialog(state.instances());
         }
-        if (state.phase == SettingsRestart.Phase.DONE) {
+        if (state.phase() == SettingsRestart.Phase.DONE) {
             restart.consumeResult();
-            finishRestart(state.result);
+            finishRestart(state.result());
         }
     }
 
@@ -267,11 +253,11 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
         CharSequence[] labels = new CharSequence[instances.size() + 1];
         for (int index = 0; index < instances.size(); index++) labels[index] = instanceLabel(instances.get(index));
         labels[instances.size()] = getString(R.string.zp_restart_all_instances);
-        targetDialog = new AlertDialog.Builder(this)
+        targetDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.zp_restart_target_title)
                 .setItems(labels, (dialog, which) -> restart.select(which == instances.size()
                         ? ZaloRestart.Target.all(ZaloInstance.userIds(instances))
-                        : ZaloRestart.Target.single(instances.get(which).userId)))
+                        : ZaloRestart.Target.single(instances.get(which).userId())))
                 .setNegativeButton(R.string.zp_cancel, (dialog, which) -> restart.cancelSelection())
                 .setOnCancelListener(dialog -> restart.cancelSelection())
                 .create();
@@ -285,16 +271,16 @@ abstract class ZpSettingsActivity extends AppCompatActivity {
     }
 
     private String instanceLabel(ZaloInstance instance) {
-        String name = instance.label != null ? instance.label
-                : instance.userId == 0 ? getString(R.string.zp_restart_owner_label)
-                : getString(R.string.zp_restart_user_label, instance.userId);
-        if (instance.foreground) {
+        String name = instance.label() != null ? instance.label()
+                : instance.userId() == 0 ? getString(R.string.zp_restart_owner_label)
+                : getString(R.string.zp_restart_user_label, instance.userId());
+        if (instance.foreground()) {
             return getString(R.string.zp_restart_instance_row_active,
-                    name, instance.userId, instance.mainPid(),
+                    name, instance.userId(), instance.mainPid(),
                     getString(R.string.zp_restart_instance_active));
         }
         return getString(R.string.zp_restart_instance_row,
-                name, instance.userId, instance.mainPid());
+                name, instance.userId(), instance.mainPid());
     }
 
     private void finishRestart(ZaloRestart.Result result) {

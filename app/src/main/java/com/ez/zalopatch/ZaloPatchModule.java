@@ -9,6 +9,7 @@ import com.ez.zalopatch.xposed.core.XpHooks;
 import com.ez.zalopatch.xposed.core.XpLog;
 import com.ez.zalopatch.xposed.features.BottomTabsFeature;
 import com.ez.zalopatch.xposed.features.CallRecordingFeature;
+import com.ez.zalopatch.xposed.features.NotificationFeature;
 import com.ez.zalopatch.xposed.features.ReactionEmojiResources;
 
 import io.github.libxposed.api.XposedModule;
@@ -49,9 +50,7 @@ public final class ZaloPatchModule extends XposedModule {
             }
         });
         HookConfig.init();
-        // v1.3.8: công tắc tổng của module — tắt thì dừng trước khi nạp
-        // native/setup và hookContextCapture, Zalo chạy như không có module.
-        if (!HookConfig.isEnabled(Tweaks.KEY_MODULE_ENABLED)) {
+        if (!HookConfig.getRawBoolean(Tweaks.KEY_MODULE_ENABLED, true)) {
             XpLog.i(TAG + ": module disabled by master switch");
             return;
         }
@@ -83,6 +82,7 @@ public final class ZaloPatchModule extends XposedModule {
             return false;
         }
         CallRecordingFeature.prepareHotReload();
+        NotificationFeature.prepareHotReload();
         BottomTabsFeature.retireForHotReload();
         XpLog.i(TAG + ": hot reload accepted");
         return true;
@@ -136,8 +136,7 @@ public final class ZaloPatchModule extends XposedModule {
         });
         HookConfig.init();
         HookConfig.reload();
-        // v1.3.8: công tắc tổng — tắt thì không cài lại tính năng khi hot reload.
-        if (!HookConfig.isEnabled(Tweaks.KEY_MODULE_ENABLED)) {
+        if (!HookConfig.getRawBoolean(Tweaks.KEY_MODULE_ENABLED, true)) {
             XpLog.i(TAG + ": module disabled by master switch; skipping hot reload");
             return;
         }

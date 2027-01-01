@@ -4,17 +4,16 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.database.Cursor;
-import android.media.AudioManager;
 import android.os.Bundle;
-import android.os.Process;
-import android.os.SystemClock;
 
 import com.apppatcher.module.BuildConfig;
 import com.ez.zalopatch.DexKitCache;
 import com.ez.zalopatch.DexKitMirror;
 import com.ez.zalopatch.DexKitPilotPolicy;
 import com.ez.zalopatch.DexKitZinstantFingerprint;
+import com.ez.zalopatch.DexMatch;
 import com.ez.zalopatch.EmbeddedConfig;
+import com.ez.zalopatch.HashUtils;
 import com.ez.zalopatch.HookConfig;
 import com.ez.zalopatch.HostPackages;
 import com.ez.zalopatch.ModuleIpcContract;
@@ -27,129 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class DexKitScanTransport {
     private static final AtomicBoolean FAMILY_SCAN_KICKED = new AtomicBoolean(false);
+    private static volatile CachedHeaderDigest cachedHeaderDigest;
 
-    // v1.3.6: a cold DexKit scan (3 Java workers + 4 native threads + APK hash)
-    // must not compete with Zalo waking up for an incoming call: on the first
-    // call after Zalo slept, the scan coincided with the outgoing voice going
-    // silent. The scan result only ever applies at the next restart, so
-    // deferring it costs nothing functionally. Wait until the process is past
-    // its cold-start window and no call audio mode is active; give up for this
-    // process after the cap and let the next cold start retry.
-    // v1.3.8: the gate also blocks MODE_RINGTONE (ringing before pickup) and
-    // the scan now re-checks the audio mode mid-scan, so a call that starts
-    // after the quiet window still stops the scan instead of running over
-    // first-call setup; the previous cache is kept and the next cold start
-    // retries.
-    // v1.4.3: cửa chặn cũ vẫn có 3 lỗ hổng nên siết thêm:
-    //  (1) chuông VoIP của Zalo chưa chắc set MODE_RINGTONE — nhạc chuông
-    //      thường phát qua STREAM_MUSIC nên chỉ kiểm tra mode là chưa đủ;
-    //      xem thêm AudioManager.isMusicActive() (xem callAudioActive).
-    //  (2) chỉ kiểm tra "hiện tại không có cuộc gọi" — một cuộc gọi vừa dứt
-    //      (hoặc vừa bắt đầu nhưng mode chưa kịp đổi) vẫn lọt; nay yêu cầu
-    //      thêm KHÔNG CÓ cuộc gọi trong 5 phút qua (CALL_FREE_MS) và một
-    //      khoảng yên lặng LIÊN TỤC 60s (QUIET_STREAK_MS) trước khi quét.
-    //      Process ấm-ngủ bị FCM đánh thức vì cuộc gọi đến cũng dính cửa này:
-    //      cuộc gọi sẽ phá vỡ streak, và sau khi cuộc gọi dứt vẫn phải chờ
-    //      đủ 5 phút không có cuộc gọi mới được quét.
-    //  (3) kiểm tra giữa các family chỉ chặn được query CHƯA chạy — query
-    //      đang chạy trong lúc cuộc gọi đến vẫn chạy tiếp; nay hủy các
-    //      Future đang chờ và bỏ kết quả của family vừa chạy xong (xem
-    //      DexKitFamilyResolver.executeColdScan), chỉ giữ cache cũ.
-    private static final long SCAN_MIN_PROCESS_AGE_MS = 120_000L;
-    private static final long SCAN_POLL_MS = 10_000L;
-    private static final long SCAN_MAX_WAIT_MS = 20L * 60_000L;
-    // Yêu cầu không có tín hiệu âm thanh cuộc gọi/nhạc chuông trong 5 phút qua
-    // mới được quét (chứ không chỉ "hiện tại không có"). Scan chỉ áp dụng ở
-    // lần khởi động sau nên chờ thêm 5 phút không tốn gì về tính năng.
-    static final long CALL_FREE_MS = 5L * 60_000L;
-    // Khoảng yên lặng phải liên tục 60s (6 lần poll): cuộc gọi bắt đầu/kết thúc
-    // giữa chừng sẽ reset streak về 0, tránh quét ngay sát sau cuộc gọi.
-    private static final long QUIET_STREAK_MS = 60_000L;
-
-    // Mốc (elapsedRealtime) lần cuối thấy âm thanh cuộc gọi/nhạc chuông.
-    // -1 = chưa từng thấy trong process này. Dùng chung cho cả cửa quét và
-    // chẩn đoán "scan bắt đầu/kết thúc so với lúc cuộc gọi đến".
-    private static volatile long lastCallAudioSeenElapsedMs = -1L;
-
-    /** Ghi nhận một tín hiệu cuộc gọi mà AudioManager mode không thấy được (vd. call intent / FCM đánh thức vì cuộc gọi đến). Chưa nối dây ở v1.4.3 — điểm nối dự kiến: NotificationFeature/CallConfirm khi thấy cuộc gọi đến; xem báo cáo v1.4.3. */
-    static void noteCallSignal() {
-        lastCallAudioSeenElapsedMs = SystemClock.elapsedRealtime();
-    }
-
-    static long lastCallAudioSeenElapsedMs() {
-        return lastCallAudioSeenElapsedMs;
-    }
-
-    /** Mô tả ngắn phục vụ SelfCheck: cuộc gọi gần nhất cách đây bao lâu. */
-    static String lastCallSummary() {
-        long seen = lastCallAudioSeenElapsedMs;
-        if (seen < 0L) return "chưa ghi nhận cuộc gọi nào trong process này";
-        long agoMs = SystemClock.elapsedRealtime() - seen;
-        return "cuộc gọi gần nhất cách đây " + (agoMs / 1000L) + "s";
-    }
-
-    /** Blocks the scan worker until Zalo is warm and not in a call. */
-    static boolean waitForQuietWindow(Context context) {
-        long deadline = SystemClock.elapsedRealtime() + SCAN_MAX_WAIT_MS;
-        long quietSince = -1L;
-        while (true) {
-            long now = SystemClock.elapsedRealtime();
-            long processAge = now - Process.getStartElapsedRealtime();
-            // Yên lặng = process đủ ấm + 5 phút qua không có cuộc gọi + hiện
-            // tại không có âm thanh cuộc gọi/nhạc chuông.
-            boolean quiet = processAge >= SCAN_MIN_PROCESS_AGE_MS
-                    && (lastCallAudioSeenElapsedMs < 0L
-                            || now - lastCallAudioSeenElapsedMs >= CALL_FREE_MS)
-                    && !callAudioActive(context);
-            if (quiet) {
-                if (quietSince < 0L) quietSince = now;
-                if (now - quietSince >= QUIET_STREAK_MS) {
-                    return true;
-                }
-            } else {
-                // Có cuộc gọi (hoặc vừa có trong 5 phút qua) -> streak về 0.
-                quietSince = -1L;
-            }
-            long remaining = deadline - SystemClock.elapsedRealtime();
-            if (remaining <= 0L) {
-                return false;
-            }
-            try {
-                Thread.sleep(Math.min(SCAN_POLL_MS, remaining));
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        }
-    }
-
-    /** Call audio is active in a call, in communication, or while ringing. */
-    static boolean callAudioActive(Context context) {
-        try {
-            AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-            if (audio == null) return false;
-            int mode = audio.getMode();
-            if (mode == AudioManager.MODE_IN_CALL
-                    || mode == AudioManager.MODE_IN_COMMUNICATION
-                    || mode == AudioManager.MODE_RINGTONE) {
-                lastCallAudioSeenElapsedMs = SystemClock.elapsedRealtime();
-                return true;
-            }
-            // Chuông VoIP của Zalo chưa chắc set MODE_RINGTONE: nhạc chuông
-            // thường phát qua STREAM_MUSIC nên mode vẫn là NORMAL trong lúc
-            // chuông đang đổ. Coi "đang phát nhạc" là bận để quét không đè
-            // lên lúc chuông/cuộc gọi đến. Nhược điểm: nghe nhạc thường cũng
-            // làm scan hoãn lại — chấp nhận được vì kết quả scan chỉ áp dụng
-            // ở lần khởi động sau, hoãn không mất tính năng.
-            if (mode == AudioManager.MODE_NORMAL && audio.isMusicActive()) {
-                lastCallAudioSeenElapsedMs = SystemClock.elapsedRealtime();
-                return true;
-            }
-            return false;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
+    private record CachedHeaderDigest(String key, String digest) {}
 
     private DexKitScanTransport() {
     }
@@ -171,26 +50,16 @@ final class DexKitScanTransport {
         }
     }
 
-    static List<DexKitZinstantFingerprint.MethodHit> withViewFlags(
-            ClassLoader loader, String anchor, DexKitBridgeRunner.QueryResult result) {
-        List<DexKitZinstantFingerprint.MethodHit> hits = new ArrayList<>();
-        if (result == null) {
-            return hits;
-        }
-        String owner = DexKitZinstantFingerprint.expectedOwner(anchor);
-        boolean viewBoundary = false;
-        boolean hasConstructor = false;
+    static DexMatch<String> zinstantBinder(ClassLoader loader, String anchor,
+                                           DexKitBridgeRunner.QueryResult result) {
+        boolean constructibleView = false;
         try {
-            Class<?> view = Class.forName(owner, false, loader);
-            viewBoundary = android.view.View.class.isAssignableFrom(view);
-            hasConstructor = view.getDeclaredConstructors().length > 0;
+            Class<?> view = Class.forName(DexKitZinstantFingerprint.expectedOwner(anchor), false, loader);
+            constructibleView = android.view.View.class.isAssignableFrom(view)
+                    && view.getDeclaredConstructors().length > 0;
         } catch (Throwable ignored) {
         }
-        for (DexKitBridgeRunner.RawHit raw : result.hits) {
-            hits.add(new DexKitZinstantFingerprint.MethodHit(raw.className, raw.methodName,
-                    raw.returnTypeName, raw.paramCount, viewBoundary, hasConstructor));
-        }
-        return hits;
+        return DexKitZinstantFingerprint.evaluate(anchor, result.hits, constructibleView);
     }
 
     static void clearCache(Context context) {
@@ -309,9 +178,9 @@ final class DexKitScanTransport {
         DexKitMirror.Claim claim = DexKitMirror.claimFromMirror(
                 DexKitMirror.readBudget(), mirrorScope(host), System.currentTimeMillis());
         Bundle mirror = new Bundle();
-        mirror.putBoolean("allowed", claim.allowed);
-        mirror.putString("reason", claim.reason.isEmpty() ? "mirror budget" : claim.reason);
-        mirror.putInt("failures", claim.failures);
+        mirror.putBoolean("allowed", claim.allowed());
+        mirror.putString("reason", claim.reason().isEmpty() ? "mirror budget" : claim.reason());
+        mirror.putInt("failures", claim.failures());
         return new ClaimResult(mirror, null);
     }
 
@@ -336,7 +205,8 @@ final class DexKitScanTransport {
     }
 
     static boolean cacheBinds(DexKitCache.Entry entry, HostIdentity host) {
-        return DexKitCache.bindsTo(entry, host.versionCode, entry.codeDigest,
+        if (host == null) return false;
+        return DexKitCache.bindsHeader(entry, host.versionCode, host.headerDigest,
                 host.lastUpdateTime, host.apkSize,
                 DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                 BuildConfig.VERSION_CODE);
@@ -354,8 +224,10 @@ final class DexKitScanTransport {
                     ? info.getLongVersionCode() : info.versionCode;
             String dexApkPath = RuntimeMode.resolveHostDexApkPath(context, application.sourceDir);
             long apkSize = resolveHostApkSize(application.sourceDir, dexApkPath);
+            String headerDigest = resolveHostHeaderDigest(
+                    application.sourceDir, dexApkPath, info.lastUpdateTime, apkSize);
             return new HostIdentity(versionCode, info.lastUpdateTime, dexApkPath,
-                    apkSize, context.getClassLoader());
+                    apkSize, headerDigest, context.getClassLoader());
         } catch (Throwable ignored) {
             return null;
         }
@@ -364,6 +236,23 @@ final class DexKitScanTransport {
     static long resolveHostApkSize(String pmSourceDir, String dexApkPath) {
         long installedSize = fileLength(pmSourceDir);
         return installedSize > 0L ? installedSize : fileLength(dexApkPath);
+    }
+
+    static String resolveHostHeaderDigest(String pmSourceDir, String dexApkPath,
+                                          long lastUpdateTime, long apkSize) {
+        String path = fileLength(pmSourceDir) > 0L ? pmSourceDir : dexApkPath;
+        if (path == null || path.isEmpty()) return "";
+        String key = path + "\0" + lastUpdateTime + "\0" + apkSize;
+        CachedHeaderDigest cached = cachedHeaderDigest;
+        if (cached != null && key.equals(cached.key)) return cached.digest;
+        String digest = computeHeaderDigest(path);
+        if (!digest.isEmpty()) cachedHeaderDigest = new CachedHeaderDigest(key, digest);
+        return digest;
+    }
+
+    static String computeHeaderDigest(String path) {
+        try { return path == null || path.isEmpty() ? "" : HashUtils.apkHeaderDigest(new File(path)); }
+        catch (Throwable ignored) { return ""; }
     }
 
     static long fileLength(String path) {
@@ -447,14 +336,14 @@ final class DexKitScanTransport {
                     budget, scope, System.currentTimeMillis());
             CacheRead read = new CacheRead();
             if (entry != null && DexKitMirror.mirrorBinds(entry, host.versionCode,
-                    host.lastUpdateTime, host.apkSize,
+                    host.headerDigest, host.lastUpdateTime, host.apkSize,
                     DexKitZinstantFingerprint.QUERY_REVISION, DexKitCache.RESOLVER_FORMAT,
                     BuildConfig.VERSION_CODE)) {
                 read.entry = entry;
             }
-            read.scanAllowed = claim.allowed;
-            read.scanFailures = claim.failures;
-            read.scanReason = claim.reason;
+            read.scanAllowed = claim.allowed();
+            read.scanFailures = claim.failures();
+            read.scanReason = claim.reason();
             return read;
         } catch (Throwable ignored) {
             return null;
@@ -467,20 +356,11 @@ final class DexKitScanTransport {
                 BuildConfig.VERSION_CODE);
     }
 
-    static final class HostIdentity {
-        final long versionCode;
-        final long lastUpdateTime;
-        final String sourceDir;
-        final long apkSize;
-        final ClassLoader loader;
-
-        HostIdentity(long versionCode, long lastUpdateTime, String sourceDir, long apkSize,
-                     ClassLoader loader) {
-            this.versionCode = versionCode;
-            this.lastUpdateTime = lastUpdateTime;
-            this.sourceDir = sourceDir == null ? "" : sourceDir;
-            this.apkSize = apkSize;
-            this.loader = loader;
+    record HostIdentity(long versionCode, long lastUpdateTime, String sourceDir, long apkSize,
+            String headerDigest, ClassLoader loader) {
+        HostIdentity {
+            sourceDir = sourceDir == null ? "" : sourceDir;
+            headerDigest = headerDigest == null ? "" : headerDigest;
         }
     }
 

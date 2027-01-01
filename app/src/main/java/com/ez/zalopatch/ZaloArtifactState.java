@@ -1,5 +1,6 @@
 package com.ez.zalopatch;
 
+import com.apppatcher.module.R;
 import com.apppatcher.module.BuildConfig;
 
 import android.app.job.JobInfo;
@@ -79,37 +80,12 @@ public final class ZaloArtifactState {
         PersistableBundle extras = new PersistableBundle();
         extras.putString(JOB_HOST_PACKAGE, target);
         JobInfo job = new JobInfo.Builder(jobId(target),
-                new ComponentName(base, "com.ez.zalopatch.ZaloArtifactJobService"))
+                new ComponentName(base, ModuleIpcContract.MODULE_PACKAGE + ".ZaloArtifactJobService"))
                 .setMinimumLatency(0L)
                 .setOverrideDeadline(5_000L)
                 .setExtras(extras)
                 .build();
         return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS;
-    }
-
-    /**
-     * Automatic catalog fetch/upload switch (audit Z-1). Default on, exactly as
-     * before the switch existed; turning it off stops the periodic resolve, the
-     * evidence upload and the runtime-discovery request that feeds it. A manual
-     * "check now" from settings still fetches once (explicit user action), but
-     * never uploads while the switch is off.
-     */
-    static boolean catalogAutoEnabled(Context context) {
-        if (context == null) return true;
-        try {
-            return TweakStore.preferences(HostPackages.base(context))
-                    .getBoolean(ZaloArtifactKeys.KEY_CATALOG_AUTO_ENABLED, true);
-        } catch (ClassCastException damaged) {
-            return true;
-        }
-    }
-
-    static void setCatalogAutoEnabled(Context context, boolean enabled) {
-        if (context == null) return;
-        TweakStore.preferences(HostPackages.base(context)).edit()
-                .putBoolean(ZaloArtifactKeys.KEY_CATALOG_AUTO_ENABLED, enabled).apply();
-        // Catalog work is canonical-only, even when toggled from a clone page.
-        if (enabled) schedule(HostPackages.base(context));
     }
 
     /** Canonical or an explicitly registered renamed package; malformed input fails closed. */
@@ -196,10 +172,6 @@ public final class ZaloArtifactState {
     }
 
     static synchronized Result reconcile(Context context) {
-        return reconcile(context, false);
-    }
-
-    private static synchronized Result reconcile(Context context, boolean manualCheck) {
         TweakStore.initialize(context);
         SharedPreferences preferences = TweakStore.preferences(context);
         try {
@@ -245,8 +217,7 @@ public final class ZaloArtifactState {
                         preferences.getLong(KEY_CATALOG_RETRY_AT, 0L),
                         preferences.getString(KEY_CATALOG_RETRY_KEY, ""),
                         catalogRetryKey);
-                boolean catalogAuto = catalogAutoEnabled(context);
-                if ((catalogAuto || manualCheck) && CatalogFetchPolicy.shouldFetch(
+                if (CatalogFetchPolicy.shouldFetch(
                         instrumentationPresent,
                         generationChanged,
                         catalogModuleVersion != BuildConfig.VERSION_CODE,
@@ -262,7 +233,7 @@ public final class ZaloArtifactState {
                             RuntimeEnvironment.current(context);
                     SymbolCatalogClient.Result catalogResult = SymbolCatalogClient.resolve(
                             BuildConfig.SYMBOL_CATALOG_URL, identity, catalogEntry,
-                            runtimeEnvironment.framework);
+                            runtimeEnvironment.framework());
                     catalogStatus = catalogResult.status;
                     moduleTooOldRejected = "module_too_old".equals(catalogResult.status);
                     if ("available".equals(catalogResult.status)) {
@@ -282,7 +253,7 @@ public final class ZaloArtifactState {
                         SymbolCatalogCache.clear(context);
                         catalogEntry = null;
                     }
-                    if ("unknown".equals(catalogResult.status) && catalogAuto) {
+                    if ("unknown".equals(catalogResult.status)) {
                         SymbolResourceUploader.markPending(context);
                         // Unknown artifacts automatically enable the bounded discovery feature.
                         // The next normal Zalo process run records candidates; no report screen is
@@ -296,9 +267,7 @@ public final class ZaloArtifactState {
                 // Uploads are deliberately sent by the module job, after the catalog miss. A Zalo
                 // process can only record evidence and request this job; it never performs network
                 // IO. Clone evidence is never uploaded as canonical-family evidence.
-                if (catalogAuto) {
-                    SymbolResourceUploader.uploadIfPending(context, identity);
-                }
+                SymbolResourceUploader.uploadIfPending(context, identity);
             }
             SymbolProfile bundled = SymbolSchema.selectBundledForVersion(
                     context, identity.versionCode);
@@ -309,17 +278,17 @@ public final class ZaloArtifactState {
             SymbolProfile profile = SymbolProfileSelection.select(bundled, remote);
             if (profile == null) profile = bundled;
             String verification = profile.string("artifact.verification", "unverified");
-            String profileHash = profile.valid ? HashUtils.sha256(profile.json) : "";
+            String profileHash = profile.valid() ? HashUtils.sha256(profile.json()) : "";
             Decision decision;
             if (renamed) {
                 // Renamed installations keep the existing version-only policy: the shared
                 // canonical-family profile is selected by exact versionCode, and provenance is
                 // never promoted to an exact or signer-match tier without clone evidence.
-                decision = decideRenamed(profile.valid, profile.validation, catalogStatus);
+                decision = decideRenamed(profile.valid(), profile.validation(), catalogStatus);
             } else {
                 String expectedHash = profile.string("artifact.base_apk_sha256", "");
                 String expectedSigner = profile.string("artifact.signer_sha256", "");
-                decision = decide(profile.valid, profile.validation, catalogStatus,
+                decision = decide(profile.valid(), profile.validation(), catalogStatus,
                         expectedSigner, expectedHash, identity.signerSha256,
                         identity.baseApkSha256);
             }
@@ -336,16 +305,16 @@ public final class ZaloArtifactState {
                     .putLong(KEY_VERSION_CODE, identity.versionCode)
                     .putString(KEY_BASE_SHA256, identity.baseApkSha256)
                     .putString(KEY_SIGNER_SHA256, identity.signerSha256)
-                    .putInt(KEY_PROFILE_REVISION, profile.schemaRevision)
+                    .putInt(KEY_PROFILE_REVISION, profile.schemaRevision())
                     .putString(KEY_PROFILE_SHA256, profileHash)
-                    .putString(KEY_PROFILE_SOURCE, profile.source)
+                    .putString(KEY_PROFILE_SOURCE, profile.source())
                     .putString(KEY_VERIFICATION, verification)
                     .putString(KEY_EVIDENCE, evidence)
                     .putString(KEY_ERROR, error)
                     .putLong(KEY_CHECKED_AT, now)
                     .putString(KEY_CATALOG_STATUS, catalogStatus)
-                    .putInt(KEY_CATALOG_SEQUENCE, catalogEntry == null ? 0 : catalogEntry.sequence)
-                    .putString(KEY_CATALOG_DIGEST, catalogEntry == null ? "" : catalogEntry.digest)
+                    .putInt(KEY_CATALOG_SEQUENCE, catalogEntry == null ? 0 : catalogEntry.sequence())
+                    .putString(KEY_CATALOG_DIGEST, catalogEntry == null ? "" : catalogEntry.digest())
                     .putString(KEY_CATALOG_ERROR, catalogError)
                     .putLong(KEY_CATALOG_CHECKED_AT, catalogCheckedAt);
             if (catalogFetchAttempted) {
@@ -393,7 +362,7 @@ public final class ZaloArtifactState {
 
     /** Called when the Zalo process finishes a requested trace. */
     static void requestRemapUpload(Context context) {
-        if (context == null || !catalogAutoEnabled(context)) return;
+        if (context == null) return;
         SharedPreferences preferences = TweakStore.preferences(context);
         if (!"unknown".equals(preferences.getString(KEY_CATALOG_STATUS, "missing"))) return;
         if (HostPackages.renamed(context)) return;
@@ -427,7 +396,7 @@ public final class ZaloArtifactState {
                 .remove(KEY_CATALOG_RETRY_AT)
                 .remove(KEY_CATALOG_RETRY_KEY)
                 .commit();
-        Result result = reconcile(applicationContext, true);
+        Result result = reconcile(applicationContext);
         String catalogStatus = preferences.getString(KEY_CATALOG_STATUS, "missing");
         String catalogError = preferences.getString(KEY_CATALOG_ERROR, "");
         if ("failed".equals(result.status) && catalogError.isEmpty()) {
@@ -523,8 +492,8 @@ public final class ZaloArtifactState {
             String evidence = HookConfig.getRawString(KEY_EVIDENCE, EVIDENCE_UNKNOWN);
             String error = HookConfig.getRawString(KEY_ERROR, "");
             SymbolProfile profile = SymbolSchema.activeForHooks(context);
-            String currentProfileHash = profile.valid
-                    ? HashUtils.sha256(profile.json) : "";
+            String currentProfileHash = profile.valid()
+                    ? HashUtils.sha256(profile.json()) : "";
             boolean installChanged = !current.lightweightKey.equals(storedLightweight);
             // The install identity covers split set, install path and install time, none of which
             // say anything about the symbols. It triggers a re-check; it does not withhold hooks.
@@ -534,7 +503,7 @@ public final class ZaloArtifactState {
             if (installChanged) {
                 requestFromHook(context);
             }
-            boolean authorized = authorizes(status, profile.valid,
+            boolean authorized = authorizes(status, profile.valid(),
                     currentProfileHash, storedProfileHash);
             if (!authorized) {
                 requestFromHook(context);
@@ -569,7 +538,7 @@ public final class ZaloArtifactState {
             SymbolProfile profile = useActiveForHooks
                     ? SymbolSchema.activeForHooks(context)
                     : SymbolSchema.exactForProcess(context);
-            Decision decision = decideRenamed(profile.valid, profile.validation, "local");
+            Decision decision = decideRenamed(profile.valid(), profile.validation(), "local");
             return new Compatibility("ready".equals(decision.status), decision.status,
                     current.lightweightKey, current.lightweightKey, decision.error, decision.evidence);
         } catch (Throwable error) {
@@ -592,11 +561,11 @@ public final class ZaloArtifactState {
             String generation = preferences.getString(KEY_GENERATION, "");
             String storedLightweight = preferences.getString(KEY_LIGHTWEIGHT, "");
             SymbolProfile profile = SymbolSchema.active(context);
-            String profileHash = profile.valid
-                    ? HashUtils.sha256(profile.json) : "";
+            String profileHash = profile.valid()
+                    ? HashUtils.sha256(profile.json()) : "";
             boolean installCurrent = current.lightweightKey.equals(storedLightweight);
             boolean authorized = installCurrent
-                    && authorizes(status, profile.valid, profileHash,
+                    && authorizes(status, profile.valid(), profileHash,
                     preferences.getString(KEY_PROFILE_SHA256, ""));
             String reason = authorized ? "" : preferences.getString(KEY_ERROR, "");
             if (!authorized && reason.isEmpty()) {
@@ -622,8 +591,8 @@ public final class ZaloArtifactState {
             String status = preferences.getString(KEY_STATUS, "pending");
             String generation = preferences.getString(KEY_GENERATION, "");
             SymbolProfile profile = SymbolSchema.active(context);
-            String profileHash = profile.valid ? HashUtils.sha256(profile.json) : "";
-            boolean authorized = authorizes(status, profile.valid,
+            String profileHash = profile.valid() ? HashUtils.sha256(profile.json()) : "";
+            boolean authorized = authorizes(status, profile.valid(),
                     profileHash, preferences.getString(KEY_PROFILE_SHA256, ""));
             String reason = authorized ? "" : preferences.getString(KEY_ERROR, "");
             if (!authorized && reason.isEmpty()) {
@@ -649,6 +618,7 @@ public final class ZaloArtifactState {
         String hash = preferences.getString(KEY_BASE_SHA256, "");
         String source = preferences.getString(KEY_PROFILE_SOURCE, "unknown");
         String catalogStatus = preferences.getString(KEY_CATALOG_STATUS, "missing");
+        long catalogCheckedAt = preferences.getLong(KEY_CATALOG_CHECKED_AT, 0L);
         String evidence = preferences.getString(KEY_EVIDENCE, EVIDENCE_UNKNOWN);
         String error = preferences.getString(KEY_ERROR, "");
         StringBuilder summary = new StringBuilder();
@@ -656,6 +626,10 @@ public final class ZaloArtifactState {
                 .append(" · ").append(source)
                 .append(" · catalog ").append(catalogStatus)
                 .append(" · match ").append(evidence);
+        if (catalogCheckedAt > 0L) {
+            String rel = RelativeTime.ago(context.getResources(), catalogCheckedAt);
+            summary.append("\n").append(context.getString(R.string.zp_catalog_checked_at, rel));
+        }
         if (EVIDENCE_VERSION_SIGNER.equals(evidence)) {
             summary.append("\nMatched by version and signing certificate.");
         }
@@ -698,7 +672,7 @@ public final class ZaloArtifactState {
             String lightweight = currentLightweight(context);
             SymbolProfile profile = SymbolSchema.exactForProcess(context);
             return new ArtifactEvidenceIdentity(lightweight, lightweight, BuildConfig.VERSION_CODE,
-                    profile.valid ? HashUtils.sha256(profile.json) : "");
+                    profile.valid() ? HashUtils.sha256(profile.json()) : "");
         }
         boolean moduleProcess = HostPackages.isModuleProcess(context);
         SharedPreferences preferences = moduleProcess ? TweakStore.preferences(context) : null;
@@ -712,15 +686,15 @@ public final class ZaloArtifactState {
 
     public static void addEvidence(Intent intent, Context context) {
         ArtifactEvidenceIdentity identity = evidenceIdentity(context);
-        intent.putExtra("artifact_lightweight", identity.lightweight);
-        intent.putExtra("artifact_generation", identity.generation);
-        intent.putExtra("module_version_code", identity.moduleVersion);
-        intent.putExtra("profile_sha256", identity.profileHash);
+        intent.putExtra("artifact_lightweight", identity.lightweight());
+        intent.putExtra("artifact_generation", identity.generation());
+        intent.putExtra("module_version_code", identity.moduleVersion());
+        intent.putExtra("profile_sha256", identity.profileHash());
         // These describe the hook process route. They never participate in artifact admission.
         SymbolProfile route = SymbolSchema.activeForProcess(context);
-        intent.putExtra("route_profile_sha256", route.valid
-                ? HashUtils.sha256(route.json) : "");
-        intent.putExtra("route_profile_source", route.source);
+        intent.putExtra("route_profile_sha256", route.valid()
+                ? HashUtils.sha256(route.json()) : "");
+        intent.putExtra("route_profile_source", route.source());
     }
 
     private static void requestFromHook(Context context) {
@@ -747,24 +721,8 @@ public final class ZaloArtifactState {
         editor.apply();
     }
 
-    public static final class Compatibility {
-        public final boolean compatible;
-        public final String status;
-        public final String lightweightKey;
-        public final String generation;
-        public final String reason;
-        public final String evidence;
-
-        Compatibility(boolean compatible, String status, String lightweightKey,
-                      String generation, String reason, String evidence) {
-            this.compatible = compatible;
-            this.status = status;
-            this.lightweightKey = lightweightKey;
-            this.generation = generation;
-            this.reason = reason;
-            this.evidence = evidence;
-        }
-
+    public record Compatibility(boolean compatible, String status, String lightweightKey, String generation,
+            String reason, String evidence) {
         /** True when the profile was mapped from a different container of the same release. */
         public boolean containerUnverified() {
             return compatible && EVIDENCE_VERSION_SIGNER.equals(evidence);
@@ -776,42 +734,17 @@ public final class ZaloArtifactState {
         }
     }
 
-    static final class Decision {
-        final String status;
-        final String evidence;
-        final String error;
+    record Decision(String status, String evidence, String error) {}
 
-        Decision(String status, String evidence, String error) {
-            this.status = status;
-            this.evidence = evidence;
-            this.error = error;
-        }
-    }
-
-    static final class Result {
-        final String status;
-        final String lightweightKey;
-        final String generation;
-        final String error;
-        final String evidence;
-
-        Result(String status, String lightweightKey, String generation, String error,
-               String evidence) {
-            this.status = status;
-            this.lightweightKey = lightweightKey;
-            this.generation = generation;
-            this.error = error;
-            this.evidence = evidence;
-        }
-    }
+    record Result(String status, String lightweightKey, String generation, String error, String evidence) {}
 
     public static SchemaHealth schemaHealth(Context context) {
         Context resolved = context != null ? context : HookProcessContext.resolve();
         SymbolProfile active = SymbolSchema.activeForProcess(resolved);
         long installedVersionCode = HostPackages.installedTargetVersionCode(resolved);
-        if (!active.valid) {
-            String status = active.bundleValid ? "stale" : "failed";
-            return new SchemaHealth(installedVersionCode, active, status, active.validation);
+        if (!active.valid()) {
+            String status = active.bundleValid() ? "stale" : "failed";
+            return new SchemaHealth(installedVersionCode, active, status, active.validation());
         }
         if (installedVersionCode <= 0L) {
             return new SchemaHealth(installedVersionCode, active, "stale",
@@ -825,38 +758,16 @@ public final class ZaloArtifactState {
                     "failed".equals(artifact.status) ? "failed" : "stale", artifact.reason);
         }
         return new SchemaHealth(installedVersionCode, active, "ok",
-                "Exact symbol profile selected from " + active.source + " for Zalo "
+                "Exact symbol profile selected from " + active.source() + " for Zalo "
                         + installedVersionCode
-                        + " (schema v" + active.schemaVersion + "." + active.schemaRevision + ")."
+                        + " (schema v" + active.schemaVersion() + "." + active.schemaRevision() + ")."
                         + (artifact.containerUnverified()
                                 ? " Matched on versionCode and signer; base APK container differs"
                                         + " from the mapped one."
                                 : ""));
     }
 
-    public static final class SchemaHealth {
-        public final long installedVersionCode;
-        public final SymbolProfile schema;
-        public final String status;
-        public final String message;
+    public record SchemaHealth(long installedVersionCode, SymbolProfile schema, String status, String message) {}
 
-        SchemaHealth(long installedVersionCode, SymbolProfile schema, String status, String message) {
-            this.installedVersionCode = installedVersionCode;
-            this.schema = schema;
-            this.status = status;
-            this.message = message;
-        }
-    }
-
-    static final class ManualCheckResult {
-        final String catalogStatus;
-        final String error;
-        final long versionCode;
-
-        ManualCheckResult(String catalogStatus, String error, long versionCode) {
-            this.catalogStatus = catalogStatus;
-            this.error = error;
-            this.versionCode = versionCode;
-        }
-    }
+    record ManualCheckResult(String catalogStatus, String error, long versionCode) {}
 }

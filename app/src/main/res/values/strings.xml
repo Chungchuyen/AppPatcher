@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="zp_recalled_marker">Đã thu hồi</string>
     <string name="zp_host_packages_title">Gói Zalo nhân bản</string>
@@ -7,7 +7,7 @@
     <string name="zp_host_packages_invalid">Nhập tên gói hợp lệ, tối đa 16 bản nhân bản.</string>
     <string name="zp_app_name">AppPatcher · Zalo</string>
 
-    <!-- Dashboard -->
+    
     <string name="zp_restart_title">Khởi động lại Zalo</string>
     <string name="zp_lsposed_scope_title">Yêu cầu phạm vi LSPosed</string>
     <string name="zp_lsposed_scope_in_scope">Trong phạm vi</string>
@@ -108,7 +108,7 @@
     <string name="zp_requirement_recording_storage">Cần Android 10 trở lên để lưu bản ghi âm cuộc gọi.</string>
     <string name="zp_requirement_with_summary">%1$s %2$s</string>
 
-    <!-- Tweak rows -->
+    
     <string name="zp_tweak_module_enabled">Bật module Zalo</string>
     <string name="zp_tweak_module_enabled_summary">Tắt để dừng toàn bộ tính năng của module trong Zalo. Bật lại rồi buộc dừng Zalo và mở lại để áp dụng.</string>
     <string name="zp_tweak_hide_discovery">Ẩn tab Khám phá</string>
@@ -322,7 +322,7 @@
     <string name="zp_about_version">AppPatcher · Zalo %1$s</string>
     <string name="zp_about_meta">Bản dựng %1$d · lược đồ biểu tượng v%2$d.%3$d · %4$s</string>
 
-    <!-- Diagnostic reporting -->
+    
     <string name="zp_diagnostic_problem_group">Sự cố</string>
     <string name="zp_diagnostic_report_group">Báo cáo</string>
     <string name="zp_diagnostic_capture_group">Thu thập có hướng dẫn</string>
@@ -408,7 +408,7 @@
     <string name="zp_diagnostic_failure_network">Tải lên qua mạng thất bại. Hãy thử lại thủ công.</string>
     <string name="zp_diagnostic_failure_receipt">Máy chủ tiếp nhận trả về biên nhận không hợp lệ. Hãy thử lại thủ công.</string>
 
-    <!-- Notification filter -->
+    
     <string name="zp_filter_scope_notice">Chỉ lọc thông báo Android, không ẩn hoặc xóa tin nhắn trong Zalo.</string>
     <string name="zp_filter_controls">Lọc và lịch sử</string>
     <string name="zp_history_retention_title">Số thông báo lưu tối đa</string>
@@ -421,7 +421,7 @@
     <string name="zp_filter_item_count">%1$d mục</string>
     <string name="zp_filter_item_count_one">1 mục</string>
 
-    <!-- Self-check -->
+    
     <string name="zp_self_check_page_title">Tự kiểm tra</string>
     <string name="zp_self_check_heading">Trạng thái chạy</string>
     <string name="zp_self_check_scan_title">Quét DexKit</string>
@@ -535,7 +535,7 @@
     <string name="zp_add">Thêm</string>
     <string name="zp_save">Lưu</string>
 
-    <!-- Call recording -->
+    
     <string name="zp_call_recordings_title">Bản ghi âm cuộc gọi</string>
     <string name="zp_call_recordings_empty_summary">Cuộc gọi đã kết thúc sẽ xuất hiện ở đây sau khi bật ghi âm.</string>
     <string name="zp_call_recordings_storage">%1$d bản ghi âm · %2$s</string>
@@ -661,4 +661,93 @@
     <string name="zp_updated_relative">Cập nhật %1$s</string>
     <string name="zp_hits_short">%1$d lượt</string>
     <string name="zp_freshness_just_now">vừa xong</string>
+<string name="zp_system_title">Quyền riêng tư và hệ thống</string>
+    <string name="zp_system_summary">Theo dõi, sao lưu, khóa ứng dụng, DNS</string>
+    <string name="zp_catalog_checked_at">Kiểm tra %1$s</string>
+    <string name="zp_diagnostic_step_problem">Bước 1 · Sự cố</string>
+    <string name="zp_diagnostic_step_capture">Bước 2 · Ghi chẩn đoán</string>
+    <string name="zp_diagnostic_step_report">Bước 2 · Báo cáo</string>
+    <string name="zp_diagnostic_step_review">Bước 3 · Xem lại và tải lên</string>
+    <string name="zp_diagnostic_stage_prepare">Đang chuẩn bị báo cáo siêu dữ liệu</string>
+    <string name="zp_diagnostic_stage_start">Đang bật phiên ghi chẩn đoán</string>
+    <string name="zp_diagnostic_stage_finish">Đang thu thập nhật ký và khôi phục cờ gỡ lỗi</string>
+    <string name="zp_diagnostic_stage_cancel">Đang hủy phiên ghi và khôi phục cờ gỡ lỗi</string>
+    <string name="zp_diagnostic_stage_upload">Đang tải lên báo cáo chẩn đoán</string>
+    <string name="zp_diagnostic_review_pending">Cần xem trước khi tải lên</string>
+    <string name="zp_diagnostic_review_done">Sẵn sàng tải lên</string>
+    <string name="zp_diagnostic_review_tag_pending">Chờ xem</string>
+    <string name="zp_diagnostic_review_tag_done">Đã xem</string>
+    <string name="zp_diagnostic_upload_locked">Xem JSON đính kèm để bật nút tải lên</string>
+    <string name="zp_update_verifying">Đang xác minh SHA-256 và chữ ký gói</string>
+    <string name="zp_update_what_changed">Thay đổi trong %1$s</string>
+    <string name="zp_translate_api_advanced">Nâng cao (URL, chỉ dẫn)</string>
+    <string name="zp_translate_api_loading_models">Đang tải danh sách mô hình</string>
+    <string name="zp_call_recording_play_action">Phát bản ghi âm</string>
+    <string name="zp_call_recording_retry_action">Thử chuyển sang M4A</string>
+    <string name="zp_call_recording_converting_summary">Đang chuyển WAV sang M4A · %1$s</string>
+    <string name="zp_lang_search_hint">Tìm ngôn ngữ hoặc mã</string>
+    <string name="zp_lang_no_results">Không tìm thấy ngôn ngữ phù hợp</string>
+    <string name="zp_call_reliability_title">Thông báo cuộc gọi &amp; tin nhắn</string>
+    <string name="zp_call_reliability_nav_summary">Kiểm tra chuông, thông báo và pin</string>
+    <string name="zp_reliability_group_device">Điện thoại</string>
+    <string name="zp_reliability_group_app">Ứng dụng Zalo</string>
+    <string name="zp_reliability_group_root">Root</string>
+    <string name="zp_reliability_app_status_title">Thông báo và chạy nền</string>
+    <string name="zp_reliability_last_checked">Kiểm tra lần cuối</string>
+    <string name="zp_reliability_reopen_to_refresh">Mở Zalo để làm mới</string>
+    <string name="zp_reliability_ring_title">Chuông và rung</string>
+    <string name="zp_reliability_dnd_title">Không làm phiền</string>
+    <string name="zp_reliability_battery_title">Pin</string>
+    <string name="zp_reliability_notifications_title">Thông báo</string>
+    <string name="zp_reliability_call_channel_title">Thông báo cuộc gọi</string>
+    <string name="zp_reliability_chat_channel_title">Thông báo tin nhắn</string>
+    <string name="zp_reliability_full_screen_title">Cuộc gọi toàn màn hình</string>
+    <string name="zp_reliability_data_title">Dữ liệu nền</string>
+    <string name="zp_reliability_autostart_title">Tự khởi chạy</string>
+    <string name="zp_reliability_autostart_summary">Mở cài đặt tự khởi chạy của Xiaomi</string>
+    <string name="zp_reliability_state_ok">Ổn</string>
+    <string name="zp_reliability_state_low">Thấp</string>
+    <string name="zp_reliability_state_muted">Tắt tiếng</string>
+    <string name="zp_reliability_state_silent">Im lặng</string>
+    <string name="zp_reliability_state_vibrate">Rung</string>
+    <string name="zp_reliability_state_on">Bật</string>
+    <string name="zp_reliability_state_off">Tắt</string>
+    <string name="zp_reliability_state_unrestricted">Không hạn chế</string>
+    <string name="zp_reliability_state_optimized">Đã tối ưu hóa</string>
+    <string name="zp_reliability_state_restricted">Bị hạn chế</string>
+    <string name="zp_reliability_state_allowed">Đã cho phép</string>
+    <string name="zp_reliability_state_blocked">Bị chặn</string>
+    <string name="zp_reliability_state_denied">Bị từ chối</string>
+    <string name="zp_reliability_state_no_popup">Không hiện nổi</string>
+    <string name="zp_reliability_state_unknown">Không khả dụng</string>
+    <string name="zp_reliability_state_not_checked">Chưa kiểm tra</string>
+    <string name="zp_reliability_ring_zero">Âm lượng chuông đang ở 0</string>
+    <string name="zp_reliability_ring_zero_no_vibrate">Âm lượng chuông ở 0 và đã tắt rung khi đổ chuông</string>
+    <string name="zp_reliability_ring_low">Âm lượng chuông là %1$d/%2$d</string>
+    <string name="zp_reliability_ring_low_no_vibrate">Âm lượng chuông là %1$d/%2$d và đã tắt rung khi đổ chuông</string>
+    <string name="zp_reliability_ring_ok">Âm lượng chuông %1$d/%2$d</string>
+    <string name="zp_reliability_ring_ok_no_vibrate">Âm lượng chuông %1$d/%2$d, tắt rung khi đổ chuông</string>
+    <string name="zp_reliability_dnd_on_summary">Chế độ Không làm phiền làm im lặng cuộc gọi hoặc tin nhắn</string>
+    <string name="zp_reliability_battery_restricted_summary">Đặt pin thành không hạn chế trong Thông tin ứng dụng</string>
+    <string name="zp_reliability_notifications_blocked_summary">Bật thông báo cho Zalo</string>
+    <string name="zp_reliability_call_channel_blocked_summary">Bật thông báo cuộc gọi đến</string>
+    <string name="zp_reliability_call_channel_silent_summary">Đặt thông báo cuộc gọi đổ chuông có âm thanh</string>
+    <string name="zp_reliability_call_channel_default_summary">Bật thông báo nổi cho cuộc gọi đến</string>
+    <string name="zp_reliability_chat_channel_blocked_summary">Bật thông báo tin nhắn</string>
+    <string name="zp_reliability_chat_channel_silent_summary">Đặt thông báo tin nhắn phát âm thanh</string>
+    <string name="zp_reliability_full_screen_denied_summary">Cho phép hiển thị cuộc gọi đến toàn màn hình trên màn hình khóa</string>
+    <string name="zp_reliability_data_restricted_summary">Cho phép dữ liệu không hạn chế khi bật Trình tiết kiệm dữ liệu</string>
+    <string name="zp_reliability_not_checked_summary">Mở Zalo để kiểm tra cài đặt thông báo và chạy nền</string>
+    <string name="zp_reliability_open_settings_failed">Không thể mở cài đặt</string>
+    <string name="zp_reliability_focus_title">Tạm dừng phương tiện khi có cuộc gọi</string>
+    <string name="zp_reliability_focus_summary">Tạm dừng phương tiện đang phát khi có cuộc gọi. Không tăng âm lượng chuông.</string>
+    <string name="zp_reliability_focus_state_not_allowed">Chưa cho phép</string>
+    <string name="zp_reliability_focus_state_checking">Đang kiểm tra</string>
+    <string name="zp_reliability_focus_allow_action">Cho phép</string>
+    <string name="zp_reliability_focus_undo_action">Hoàn tác</string>
+    <string name="zp_reliability_focus_dialog_allow">Cho phép Zalo tạm dừng phương tiện đang phát khi cuộc gọi đến ở chế độ nền.</string>
+    <string name="zp_reliability_focus_dialog_undo">Khôi phục cài đặt trước đó cho việc tạm dừng phương tiện khi có cuộc gọi.</string>
+    <string name="zp_reliability_focus_updated">Đã cập nhật cài đặt phương tiện khi gọi</string>
+    <string name="zp_reliability_focus_failed">Không thể cập nhật cài đặt phương tiện khi gọi</string>
+    <string name="zp_about_meta_unmapped">Bản dựng %1$d · Chưa có hồ sơ khớp</string>
 </resources>

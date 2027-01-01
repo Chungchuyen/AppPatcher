@@ -26,15 +26,9 @@ public final class DexKitMirror {
     }
 
     /** Scan budget for one host/code/query/module generation. */
-    public static final class Budget {
-        final String scope;
-        final int failures;
-        final long lastAttemptMs;
-
-        Budget(String scope, int failures, long lastAttemptMs) {
-            this.scope = scope == null ? "" : scope;
-            this.failures = failures;
-            this.lastAttemptMs = lastAttemptMs;
+    public record Budget(String scope, int failures, long lastAttemptMs) {
+        public Budget {
+            scope = scope == null ? "" : scope;
         }
     }
 
@@ -69,22 +63,14 @@ public final class DexKitMirror {
     }
 
     /**
-     * True when the mirrored entry describes the given host without recomputing the base
-     * APK digest (kept off the Zalo startup path). The digest itself is trusted as
-     * module-validated at scan time; a same-timestamp same-size replacement stays the
-     * accepted residual risk, and live preflight remains load-bearing.
+     * True when the mirrored entry matches the host's bounded APK header digest, package
+     * metadata, query revision, format, and module version.
      */
-    public static boolean mirrorBinds(DexKitCache.Entry entry, long versionCode, long lastUpdateTime,
-                               long apkSize, int queryRevision, int resolverFormat,
-                               int moduleVersion) {
-        return entry != null
-                && DexKitCache.isSha256(entry.codeDigest)
-                && entry.versionCode == versionCode
-                && entry.lastUpdateTime == lastUpdateTime
-                && entry.apkSize == apkSize
-                && entry.queryRevision == queryRevision
-                && entry.resolverFormat == resolverFormat
-                && entry.moduleVersion == moduleVersion;
+    public static boolean mirrorBinds(DexKitCache.Entry entry, long versionCode,
+                               String headerDigest, long lastUpdateTime, long apkSize,
+                               int queryRevision, int resolverFormat, int moduleVersion) {
+        return DexKitCache.bindsHeader(entry, versionCode, headerDigest, lastUpdateTime, apkSize,
+                queryRevision, resolverFormat, moduleVersion);
     }
 
     /** Reads the mirrored cache entry, or null when absent or unparsable. */
@@ -128,15 +114,9 @@ public final class DexKitMirror {
     }
 
     /** Scan-budget decision for the Zalo process when the provider is unreachable. */
-    public static final class Claim {
-        public final boolean allowed;
-        public final int failures;
-        public final String reason;
-
-        public Claim(boolean allowed, int failures, String reason) {
-            this.allowed = allowed;
-            this.failures = failures;
-            this.reason = reason == null ? "" : reason;
+    public record Claim(boolean allowed, int failures, String reason) {
+        public Claim {
+            reason = reason == null ? "" : reason;
         }
     }
 
@@ -151,7 +131,7 @@ public final class DexKitMirror {
         long lastAttempt = budget == null ? 0L : budget.lastAttemptMs;
         DexKitPilotPolicy.ScanState state = DexKitPilotPolicy.evaluateBudget(
                 stored, failures, lastAttempt, 0L, scope, now);
-        return new Claim(state.allowed, state.failures, state.reason);
+        return new Claim(state.allowed(), state.failures(), state.reason());
     }
 
     static java.util.Map<String, String> snapshot(Context context) {
@@ -200,7 +180,7 @@ public final class DexKitMirror {
                     .getString(ConfigSnapshot.KEY, null), BuildConfig.VERSION_CODE);
             String json = snapshot == null
                     ? SettingsPropertyMirror.readBlob(HostPackages.transportHost(context), MIRROR_CACHE_KEY)
-                    : snapshot.values.get(MIRROR_CACHE_KEY);
+                    : snapshot.values().get(MIRROR_CACHE_KEY);
             return json == null || json.isEmpty();
         } catch (Throwable ignored) {
             return false;

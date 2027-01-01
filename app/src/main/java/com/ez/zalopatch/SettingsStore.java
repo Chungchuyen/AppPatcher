@@ -1,7 +1,7 @@
 package com.ez.zalopatch;
 
-import com.apppatcher.module.BuildConfig;
 import com.apppatcher.module.R;
+import com.apppatcher.module.BuildConfig;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -31,9 +31,6 @@ public final class SettingsStore {
                     changed = true;
                 }
             } else if (!preferences.contains(setting.key())) {
-                // Ghi đúng mặc định của từng toggle: riêng công tắc tổng
-                // module (v1.3.8) mặc định BẬT, ghi false ở đây sẽ tắt module
-                // của mọi người dùng cũ ngay khi mở màn cài đặt.
                 editor.putBoolean(setting.key(), (Boolean) setting.defaultValue());
                 changed = true;
             }
@@ -43,7 +40,9 @@ public final class SettingsStore {
         }
     }
 
-    public static boolean getBoolean(Context context, String key) { return ModulePreferences.open(context).getBoolean(key, Tweaks.defaultBoolean(key)); }
+    public static boolean getBoolean(Context context, String key) { return ModulePreferences.open(context).getBoolean(key, Tweaks.KEY_MODULE_ENABLED.equals(key)); }
+    /** AppPatcher: publish snapshot sau gạt công tắc tổng/khôi phục sao lưu. */
+    public static boolean publishSettings(Context context) { return FrameworkConfig.apply(context); }
     public static boolean putBoolean(Context context, String key, boolean value) { return save(context, java.util.Collections.singletonMap(key, value)); }
     public static int getInt(Context context, String key) { return Tweaks.coerceInt(key, ModulePreferences.open(context).getInt(key, Tweaks.defaultInt(key))); }
     public static boolean putInt(Context context, String key, int value) { return save(context, java.util.Collections.singletonMap(key, Tweaks.coerceInt(key, value))); }
@@ -64,20 +63,6 @@ public final class SettingsStore {
             publishTranslationLive(context);
         }
         return saved;
-    }
-
-    /**
-     * Publish lại snapshot chính từ mọi giá trị đã lưu (v1.4.0).
-     * Zalo trong tiến trình đích chỉ đọc snapshot đã publish
-     * (ConfigSnapshot.KEY, đường authoritative); chỉ ghi giá trị thô qua
-     * putBoolean thì Zalo mở lại vẫn đọc snapshot cũ. Màn chính gọi hàm
-     * này sau khi gạt công tắc tổng Zalo, theo đúng cách SettingsRestart
-     * publish trước khi khởi động lại Zalo từ trong cài đặt. Chạy nền:
-     * ghi remote prefs + IPC, không gọi trên luồng giao diện. Trả false
-     * khi chưa publish được (vd LSPosed chưa bound mà cần remote).
-     */
-    public static boolean publishSettings(Context context) {
-        return FrameworkConfig.apply(context);
     }
 
     static boolean publishTranslationLive(Context context) {

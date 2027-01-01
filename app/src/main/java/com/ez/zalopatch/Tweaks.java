@@ -16,8 +16,10 @@ import org.jspecify.annotations.Nullable;
 public final class Tweaks {
     public static final String PREFS_NAME = "tweaks";
     public static final String KEY_PREFS_SCHEMA_VERSION = "internal.prefs_schema_version";
-    public static final int PREFS_SCHEMA_VERSION = 8;
+    public static final int PREFS_SCHEMA_VERSION = 7;
 
+    // AppPatcher: công tắc tổng module Zalo, mặc định BẬT.
+    public static final String KEY_MODULE_ENABLED = "module.enabled";
     public static final String KEY_HIDE_DISCOVERY_TAB = "ui.hide_discovery_tab";
     public static final String KEY_HIDE_TIMELINE_TAB = "ui.hide_timeline_tab";
     public static final String KEY_HIDE_QR_WALLET = "me.hide_qr_wallet";
@@ -37,11 +39,6 @@ public final class Tweaks {
     public static final String KEY_HIDE_OA_CHATS = "inbox.hide_oa_chats";
     public static final String KEY_HIDE_ZCLOUD_BANNER = "inbox.hide_zcloud_banner";
     public static final String KEY_FILTER_POPOVER_CATEGORIES = "inbox.filter_popover";
-    // v1.3.8: công tắc tổng của module Zalo — mặc định BẬT, tắt thì
-    // ZaloPatchModule dừng trước khi cài mọi tính năng (xem Toggle
-    // .defaultValue() bên dưới: riêng khoá này mặc định TRUE thay vì
-    // FALSE như mọi toggle khác).
-    public static final String KEY_MODULE_ENABLED = "module.enabled";
     public static final String KEY_HIDE_REACTION_ROW = "messages.hide_reaction_row";
     public static final String KEY_CUSTOM_REACTION = "messages.custom_reaction";
     public static final String KEY_NATIVE_MINI_CHAT = "messages.native_mini_chat";
@@ -131,11 +128,8 @@ public final class Tweaks {
         ME(R.string.zp_me_title, R.drawable.ic_zp_circle_user_round),
         ADS(R.string.zp_ads_title, R.drawable.ic_zp_ad),
         NOTIFICATIONS(R.string.zp_notification_filter_title, R.drawable.ic_zp_funnel),
-        TELEMETRY(R.string.zp_telemetry_title, R.drawable.ic_zp_eye_off),
         CALLS(R.string.zp_calls_title, R.drawable.ic_zp_phone),
-        BACKUP(R.string.zp_backup_push_title, R.drawable.ic_zp_database_backup),
-        SECURITY(R.string.zp_security_title, R.drawable.ic_zp_key_round),
-        NETWORK(R.string.zp_network_title, R.drawable.ic_zp_globe),
+        SYSTEM(R.string.zp_system_title, R.drawable.ic_zp_shield),
         DEVELOPER(R.string.zp_developer_tools_title, R.drawable.ic_zp_square_terminal);
 
         public final String id = name().toLowerCase(Locale.ROOT);
@@ -148,6 +142,10 @@ public final class Tweaks {
         }
 
         public static @Nullable Section of(@Nullable String id) {
+            if ("telemetry".equals(id) || "backup".equals(id)
+                    || "security".equals(id) || "network".equals(id)) {
+                return SYSTEM;
+            }
             for (Section section : values()) {
                 if (section.id.equals(id)) return section;
             }
@@ -156,7 +154,7 @@ public final class Tweaks {
     }
 
     public enum Group {
-        MODULE(Section.NAVIGATION, R.string.zp_group_module),
+        MODULE(Section.NAVIGATION, R.string.zp_tweak_module_enabled),
         BOTTOM_TABS(Section.NAVIGATION, R.string.zp_group_bottom_tabs,
                 "bottom_tabs.state", "bottom_tabs.consumers"),
         STARTUP(Section.NAVIGATION, R.string.zp_group_startup),
@@ -174,14 +172,14 @@ public final class Tweaks {
         IN_APP_ADS(Section.ADS, R.string.zp_group_in_app_ads),
         NOTIFICATION_CONTROLS(Section.NOTIFICATIONS, R.string.zp_filter_controls),
         NOTIFICATION_BEHAVIOR(Section.NOTIFICATIONS, R.string.zp_group_notification_alerts),
-        ALL_SINKS(Section.TELEMETRY, R.string.zp_group_all_sinks, "telemetry.analytics_db",
-                "telemetry.firebase", "telemetry.ad_id", "telemetry.measurement_bind"),
-        ANALYTICS_DATABASE(Section.TELEMETRY, R.string.zp_group_analytics_database),
-        IDENTIFIERS_REPORTS(Section.TELEMETRY, R.string.zp_group_identifiers_reports),
         CALL_RECORDING(Section.CALLS, R.string.zp_group_call_recording),
-        BACKUP_SCHEDULE(Section.BACKUP, R.string.zp_group_backup_schedule),
-        PASSCODE(Section.SECURITY, R.string.zp_group_security),
-        NETWORK(Section.NETWORK, R.string.zp_group_network),
+        ALL_SINKS(Section.SYSTEM, R.string.zp_group_all_sinks, "telemetry.analytics_db",
+                "telemetry.firebase", "telemetry.ad_id", "telemetry.measurement_bind"),
+        ANALYTICS_DATABASE(Section.SYSTEM, R.string.zp_group_analytics_database),
+        IDENTIFIERS_REPORTS(Section.SYSTEM, R.string.zp_group_identifiers_reports),
+        BACKUP_SCHEDULE(Section.SYSTEM, R.string.zp_group_backup_schedule),
+        PASSCODE(Section.SYSTEM, R.string.zp_group_security),
+        NETWORK(Section.SYSTEM, R.string.zp_group_network),
         CALL_DIAGNOSTICS(Section.DEVELOPER, R.string.zp_group_call_diagnostics),
         DEVELOPER_TOOLS(Section.DEVELOPER, R.string.zp_group_developer_tools);
 
@@ -196,9 +194,12 @@ public final class Tweaks {
         }
 
         public static List<Group> in(@Nullable String sectionId) {
+            Section resolved = Section.of(sectionId);
             List<Group> groups = new ArrayList<>();
             for (Group group : values()) {
-                if (group.section.id.equals(sectionId)) groups.add(group);
+                if (resolved != null ? group.section == resolved : group.section.id.equals(sectionId)) {
+                    groups.add(group);
+                }
             }
             return groups;
         }
@@ -248,9 +249,6 @@ public final class Tweaks {
                          @Nullable String exclusiveWith, Hook hook) implements SettingDef {
         @Override
         public Boolean defaultValue() {
-            // Mọi toggle mặc định TẮT, trừ công tắc tổng của module (v1.3.8)
-            // phải mặc định BẬT để người đang dùng không bị tắt module khi
-            // nâng cấp lên bản có khoá mới này.
             return KEY_MODULE_ENABLED.equals(key) ? Boolean.TRUE : Boolean.FALSE;
         }
 
@@ -345,12 +343,9 @@ public final class Tweaks {
     }
 
     public static final List<SettingDef> ALL = Collections.unmodifiableList(Arrays.asList(
-            // v1.3.8: công tắc tổng — hiện đầu tiên (nhóm Module, tab Trang
-            // chính). Hook này không móc gì cả, chỉ ghi chú: tắt thì
-            // ZaloPatchModule dừng trước khi cài mọi tính năng.
             toggle(KEY_MODULE_ENABLED, Group.MODULE, R.string.zp_tweak_module_enabled,
                     R.string.zp_tweak_module_enabled_summary,
-                    p -> p.t("Module tổng: không hook riêng — tắt thì dừng trước bootstrap")),
+                    p -> p.t("Module tổng: không hook riêng")),
             toggle(KEY_HIDE_DISCOVERY_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_hide_discovery, 0,
                     p -> bottomTabs(p, "p()", "q()", "h()", "a()", "e()", "m()")),
             toggle(KEY_HIDE_TIMELINE_TAB, Group.BOTTOM_TABS, R.string.zp_tweak_hide_timeline, 0,
@@ -597,7 +592,7 @@ public final class Tweaks {
                     R.string.zp_tweak_notification_mute_group_all,
                     R.string.zp_tweak_notification_mute_group_all_summary,
                     p -> p.c(DexKitNotificationFingerprint.ANCHOR_INPUT_HOLDER_CLASS,
-                            "<notification input holder>").t("#<init>(ZZZZZZZ)")),
+                            "<notification input holder>").t("#<init>(boolean...)")),
             toggle(KEY_NOTIFICATION_COOLDOWN_ENABLED, Group.NOTIFICATION_BEHAVIOR,
                     R.string.zp_tweak_notification_cooldown,
                     R.string.zp_tweak_notification_cooldown_summary,
@@ -612,6 +607,16 @@ public final class Tweaks {
                     R.string.zp_tweak_notification_enable_stranger_alerts,
                     R.string.zp_tweak_notification_enable_stranger_alerts_summary,
                     Tweaks::sponsored),
+
+            new Toggle(KEY_AUTO_RECORD_CALLS, Group.CALL_RECORDING, R.string.zp_tweak_auto_record_calls,
+                    R.string.zp_tweak_auto_record_calls_summary, Requirement.SHARED_RECORDINGS,
+                    null, null,
+                    p -> p.t("PeerJNI#zrtc_peer_start_record_audio() + CallCallback callbacks")),
+            new Toggle(KEY_CALL_RECORDING_NOTIFICATIONS, Group.CALL_RECORDING,
+                    R.string.zp_tweak_recording_notifications,
+                    R.string.zp_tweak_recording_notifications_summary, Requirement.COMPANION,
+                    KEY_AUTO_RECORD_CALLS, null,
+                    p -> p.t("CallRecordingNotificationReceiver#onReceive()")),
 
             toggle(KEY_DISABLE_EVENT_ANALYTICS, Group.ANALYTICS_DATABASE,
                     R.string.zp_tweak_disable_event_analytics,
@@ -639,16 +644,6 @@ public final class Tweaks {
                     R.string.zp_tweak_disable_measurement_bind,
                     R.string.zp_tweak_disable_measurement_bind_summary,
                     p -> p.t("ContextImpl/ContextWrapper#*Service(Intent)")),
-
-            new Toggle(KEY_AUTO_RECORD_CALLS, Group.CALL_RECORDING, R.string.zp_tweak_auto_record_calls,
-                    R.string.zp_tweak_auto_record_calls_summary, Requirement.SHARED_RECORDINGS,
-                    null, null,
-                    p -> p.t("PeerJNI#zrtc_peer_start_record_audio() + CallCallback callbacks")),
-            new Toggle(KEY_CALL_RECORDING_NOTIFICATIONS, Group.CALL_RECORDING,
-                    R.string.zp_tweak_recording_notifications,
-                    R.string.zp_tweak_recording_notifications_summary, Requirement.COMPANION,
-                    KEY_AUTO_RECORD_CALLS, null,
-                    p -> p.t("CallRecordingNotificationReceiver#onReceive()")),
 
             toggle(KEY_BACKUP_FREQUENT_PUSH, Group.BACKUP_SCHEDULE, R.string.zp_tweak_backup_frequent,
                     R.string.zp_tweak_backup_frequent_summary,
@@ -688,7 +683,7 @@ public final class Tweaks {
                     PREFS_SCHEMA_VERSION, Collections.emptyList())
     ));
 
-    public static final List<String> TELEMETRY_KEYS = keysIn(Section.TELEMETRY);
+    public static final List<String> TELEMETRY_KEYS = telemetryKeys();
 
     private Tweaks() {
     }
@@ -702,10 +697,6 @@ public final class Tweaks {
 
     public static int defaultInt(String key) {
         return find(key) instanceof IntChoice choice ? choice.defaultValue() : 0;
-    }
-
-    public static boolean defaultBoolean(String key) {
-        return find(key) instanceof Toggle toggle ? toggle.defaultValue() : false;
     }
 
     public static int coerceInt(String key, int value) {
@@ -749,10 +740,10 @@ public final class Tweaks {
                 && (!KEY_TRANSLATE_OUTGOING_LANG.equals(key) || outgoingMode != TranslationModes.OUTGOING_OFF);
     }
 
-    private static List<String> keysIn(Section section) {
+    private static List<String> telemetryKeys() {
         List<String> keys = new ArrayList<>();
         for (SettingDef def : ALL) {
-            if (def.section() == section) keys.add(def.key());
+            if (def.key().startsWith("telemetry.")) keys.add(def.key());
         }
         return Collections.unmodifiableList(keys);
     }

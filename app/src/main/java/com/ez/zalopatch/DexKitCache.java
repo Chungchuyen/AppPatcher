@@ -26,7 +26,7 @@ import java.util.Locale;
  */
 public final class DexKitCache {
     /** Bump when the serialized shape or resolution policy changes. */
-    public static final int RESOLVER_FORMAT = 12;
+    public static final int RESOLVER_FORMAT = 13;
     // Full-family descriptors and retry states exceed the former 8 KiB pilot limit.
     // Keep reads bounded within the 256 KiB framework snapshot transport.
     public static final int MAX_ENTRY_BYTES = 32 * 1024;
@@ -35,59 +35,28 @@ public final class DexKitCache {
     private DexKitCache() {
     }
 
-    public static final class Entry {
-        public final long versionCode;
-        public final String codeDigest;
-        public final long lastUpdateTime;
-        public final long apkSize;
-        public final int queryRevision;
-        public final int resolverFormat;
-        public final int moduleVersion;
-        public final String adBind;
-        public final String feedBind;
-        public final boolean negative;
-        public final String reason;
-        public final int matchAd;
-        public final int matchFeed;
-        public final long scanDurationMs;
-        public final long scannedAt;
-        public final int partialAttempts;
-        public final java.util.Map<String, String> extended;
-        public final java.util.Map<String, DexKitFamilyState.State> families;
-
-        public Entry(long versionCode, String codeDigest, long lastUpdateTime, long apkSize,
-               int queryRevision, int resolverFormat, int moduleVersion, String adBind,
-               String feedBind, boolean negative, String reason, int matchAd, int matchFeed,
-               long scanDurationMs, long scannedAt, int partialAttempts,
+    public record Entry(long versionCode, String codeDigest, String headerDigest, long lastUpdateTime,
+            long apkSize, int queryRevision, int resolverFormat, int moduleVersion, String adBind,
+            String feedBind, boolean negative, String reason, int matchAd, int matchFeed, long scanDurationMs,
+            long scannedAt, int partialAttempts, java.util.Map<String, String> extended,
+            java.util.Map<String, DexKitFamilyState.State> families) {
+        public Entry(long versionCode, String codeDigest, String headerDigest, long lastUpdateTime,
+               long apkSize, int queryRevision, int resolverFormat, int moduleVersion,
+               String adBind, String feedBind, boolean negative, String reason, int matchAd,
+               int matchFeed, long scanDurationMs, long scannedAt, int partialAttempts,
                java.util.Map<String, String> extended) {
-            this(versionCode, codeDigest, lastUpdateTime, apkSize, queryRevision, resolverFormat,
-                    moduleVersion, adBind, feedBind, negative, reason, matchAd, matchFeed,
-                    scanDurationMs, scannedAt, partialAttempts, extended, null);
+            this(versionCode, codeDigest, headerDigest, lastUpdateTime, apkSize, queryRevision,
+                    resolverFormat, moduleVersion, adBind, feedBind, negative, reason, matchAd,
+                    matchFeed, scanDurationMs, scannedAt, partialAttempts, extended, null);
         }
 
-        public Entry(long versionCode, String codeDigest, long lastUpdateTime, long apkSize,
-               int queryRevision, int resolverFormat, int moduleVersion, String adBind,
-               String feedBind, boolean negative, String reason, int matchAd, int matchFeed,
-               long scanDurationMs, long scannedAt, int partialAttempts,
-               java.util.Map<String, String> extended,
-               java.util.Map<String, DexKitFamilyState.State> families) {
-            this.families = DexKitFamilyState.copyStates(families);
-            this.versionCode = versionCode;
-            this.codeDigest = codeDigest == null ? "" : codeDigest;
-            this.lastUpdateTime = lastUpdateTime;
-            this.apkSize = apkSize;
-            this.queryRevision = queryRevision;
-            this.resolverFormat = resolverFormat;
-            this.moduleVersion = moduleVersion;
-            this.adBind = adBind == null ? "" : adBind;
-            this.feedBind = feedBind == null ? "" : feedBind;
-            this.negative = negative;
-            this.reason = reason == null ? "" : reason;
-            this.matchAd = matchAd;
-            this.matchFeed = matchFeed;
-            this.scanDurationMs = scanDurationMs;
-            this.scannedAt = scannedAt;
-            this.partialAttempts = partialAttempts;
+        public Entry {
+            families = DexKitFamilyState.copyStates(families);
+            codeDigest = codeDigest == null ? "" : codeDigest;
+            headerDigest = headerDigest == null ? "" : headerDigest;
+            adBind = adBind == null ? "" : adBind;
+            feedBind = feedBind == null ? "" : feedBind;
+            reason = reason == null ? "" : reason;
             java.util.LinkedHashMap<String, String> copy = new java.util.LinkedHashMap<>();
             if (extended != null) {
                 for (java.util.Map.Entry<String, String> item : extended.entrySet()) {
@@ -97,26 +66,37 @@ public final class DexKitCache {
                     }
                 }
             }
-            this.extended = java.util.Collections.unmodifiableMap(copy);
+            extended = java.util.Collections.unmodifiableMap(copy);
         }
     }
 
     /**
-     * True when the entry was written for this exact host code, query, format, and module.
-     *
-     * <p>The digest is trusted (recomputing it every launch would defeat the lightweight
-     * check); the size is the cheap file-identity tripwire beside {@code lastUpdateTime}.
-     * A same-timestamp replacement of identical size remains an accepted residual risk:
-     * live preflight stays the load-bearing check for that case.
+     * True when the entry matches the exact host code digest, bounded APK header digest,
+     * package metadata, query revision, format, and module version.
      */
     public static boolean bindsTo(Entry entry, long versionCode, String codeDigest,
-                                  long lastUpdateTime, long apkSize, int queryRevision,
-                                  int resolverFormat, int moduleVersion) {
-        if (entry == null || versionCode <= 0L || codeDigest == null || codeDigest.isEmpty()) {
+                                  String headerDigest, long lastUpdateTime, long apkSize,
+                                  int queryRevision, int resolverFormat, int moduleVersion) {
+        if (!bindsHeader(entry, versionCode, headerDigest, lastUpdateTime, apkSize,
+                queryRevision, resolverFormat, moduleVersion)) {
+            return false;
+        }
+        return isSha256(codeDigest) && codeDigest.equals(entry.codeDigest);
+    }
+
+    /**
+     * True when the entry matches the host's bounded APK header digest (verified once per
+     * process start), package metadata, query revision, format, and module version.
+     */
+    public static boolean bindsHeader(Entry entry, long versionCode, String headerDigest,
+                                      long lastUpdateTime, long apkSize, int queryRevision,
+                                      int resolverFormat, int moduleVersion) {
+        if (entry == null || versionCode <= 0L || !isSha256(entry.codeDigest)
+                || !isSha256(headerDigest)) {
             return false;
         }
         return entry.versionCode == versionCode
-                && codeDigest.equals(entry.codeDigest)
+                && headerDigest.equals(entry.headerDigest)
                 && entry.lastUpdateTime == lastUpdateTime
                 && entry.apkSize == apkSize
                 && entry.queryRevision == queryRevision
@@ -148,11 +128,11 @@ public final class DexKitCache {
                 }
             }
         }
-        return new Entry(entry.versionCode, entry.codeDigest, entry.lastUpdateTime,
-                entry.apkSize, entry.queryRevision, entry.resolverFormat, entry.moduleVersion,
-                entry.adBind, entry.feedBind, entry.negative, entry.reason, entry.matchAd,
-                entry.matchFeed, entry.scanDurationMs, entry.scannedAt, entry.partialAttempts,
-                replaced, entry.families);
+        return new Entry(entry.versionCode, entry.codeDigest, entry.headerDigest,
+                entry.lastUpdateTime, entry.apkSize, entry.queryRevision, entry.resolverFormat,
+                entry.moduleVersion, entry.adBind, entry.feedBind, entry.negative, entry.reason,
+                entry.matchAd, entry.matchFeed, entry.scanDurationMs, entry.scannedAt,
+                entry.partialAttempts, replaced, entry.families);
     }
 
     /**
@@ -166,8 +146,8 @@ public final class DexKitCache {
         if (entry == null) {
             return null;
         }
-        return new Entry(entry.versionCode, entry.codeDigest, entry.lastUpdateTime,
-                entry.apkSize, queryRevision, resolverFormat, moduleVersion,
+        return new Entry(entry.versionCode, entry.codeDigest, entry.headerDigest,
+                entry.lastUpdateTime, entry.apkSize, queryRevision, resolverFormat, moduleVersion,
                 entry.adBind, entry.feedBind, entry.negative, entry.reason, entry.matchAd,
                 entry.matchFeed, entry.scanDurationMs, entry.scannedAt, entry.partialAttempts,
                 entry.extended, entry.families);
@@ -188,6 +168,7 @@ public final class DexKitCache {
         json.append('{');
         field(json, "version_code", Long.toString(entry.versionCode), false);
         field(json, "code_digest", quote(entry.codeDigest), false);
+        field(json, "header_digest", quote(entry.headerDigest), false);
         field(json, "last_update_time", Long.toString(entry.lastUpdateTime), false);
         field(json, "apk_size", Long.toString(entry.apkSize), false);
         field(json, "query_revision", Integer.toString(entry.queryRevision), false);
@@ -222,6 +203,7 @@ public final class DexKitCache {
         Entry entry = new Entry(
                 root.getLong("version_code"),
                 root.getString("code_digest"),
+                root.getString("header_digest"),
                 root.getLong("last_update_time"),
                 root.optLong("apk_size", -1L),
                 root.getInt("query_revision"),
@@ -238,7 +220,8 @@ public final class DexKitCache {
                 root.optInt("partial_attempts", 0),
                 DexKitAnchors.parse(root.optString("extended", "")),
                 DexKitFamilyState.parse(root.optJSONObject("families")));
-        if (entry.versionCode <= 0L || !isSha256(entry.codeDigest)) {
+        if (entry.versionCode <= 0L || !isSha256(entry.codeDigest)
+                || !isSha256(entry.headerDigest)) {
             throw new JSONException("dexkit cache entry has invalid artifact binding");
         }
         if (entry.partialAttempts < 0) {
@@ -259,10 +242,10 @@ public final class DexKitCache {
     }
 
     private static void assertNoUnknownKeys(JSONObject root) throws JSONException {
-        String[] known = {"version_code", "code_digest", "last_update_time", "apk_size",
-                "query_revision", "resolver_format", "module_version", "module_build", "ad_bind", "feed_bind",
-                "negative", "reason", "match_ad", "match_feed", "scan_duration_ms",
-                "scanned_at", "partial_attempts", "extended", "families"};
+        String[] known = {"version_code", "code_digest", "header_digest", "last_update_time",
+                "apk_size", "query_revision", "resolver_format", "module_version", "module_build",
+                "ad_bind", "feed_bind", "negative", "reason", "match_ad", "match_feed",
+                "scan_duration_ms", "scanned_at", "partial_attempts", "extended", "families"};
         Iterator<String> keys = root.keys();
         while (keys.hasNext()) {
             String key = keys.next();

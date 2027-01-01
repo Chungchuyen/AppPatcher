@@ -24,12 +24,12 @@ public final class XpLog {
         api = framework;
     }
 
-    // Bản tối ưu dùng lâu dài v1.3.0: log info tắt hẳn (chỉ giữ cảnh báo/lỗi),
-    // tránh ghi logcat/framework log trong tiến trình Zalo khi chạy thường.
     public static void i(String message) {
+        log(Log.INFO, DEFAULT_TAG, message, null);
     }
 
     public static void i(String tag, String message) {
+        log(Log.INFO, tag, message, null);
     }
 
     public static void w(String message) {
@@ -45,7 +45,6 @@ public final class XpLog {
     }
 
     public static void log(int priority, String tag, String message, Throwable throwable) {
-        if (priority <= Log.INFO) return;
         XposedInterface framework = api;
         String safeTag = tag == null ? DEFAULT_TAG : tag;
         String safeMessage = message == null ? "" : message;

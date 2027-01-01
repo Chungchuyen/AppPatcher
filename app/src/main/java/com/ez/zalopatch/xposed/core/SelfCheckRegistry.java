@@ -11,6 +11,9 @@ import com.ez.zalopatch.ModuleIpcContract;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.UUID;
 
@@ -19,11 +22,19 @@ public final class SelfCheckRegistry {
     private static final Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
     private static final AtomicBoolean UPDATE_REJECTION_LOGGED = new AtomicBoolean(false);
     private static final AtomicBoolean FALLBACK_ONLY = new AtomicBoolean(false);
-    // Đợt B/C (quy tắc áp dụng khi mở app): KHÔNG còn vòng lặp mirror hit
-    // định kỳ. Hit chỉ đếm trong bộ nhớ (entry.hitCount chính xác); không
-    // IPC, không ghi prefs theo chu kỳ nữa. Trạng thái cài đặt/lỗi (đổi trạng
-    // thái) vẫn mirror ngay qua mirror() khi sự kiện xảy ra — đó là theo
-    // sự kiện, không phải theo chu kỳ.
+    /**
+     * Hit counters are reported at most once per interval per feature, off the calling thread.
+     * Photo conversion and inbox filters call {@link #incrementHit} for every item, so a
+     * synchronous provider or broadcast round trip there blocks the host UI thread.
+     */
+    private static final long HIT_MIRROR_INTERVAL_MS = SelfCheckHitMirrorPolicy.INTERVAL_MS;
+    private static final ScheduledExecutorService HIT_MIRROR =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "ZaloPatch-self-check");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private static final Map<String, HitMirror> HIT_MIRRORS = new ConcurrentHashMap<>();
 
     private SelfCheckRegistry() {
     }
@@ -129,30 +140,8 @@ public final class SelfCheckRegistry {
         return throwable.getClass().getSimpleName() + ": " + message;
     }
 
-    public static final class SnapshotRow {
-        public final String feature;
-        public final String status;
-        public final int installCount;
-        public final int hitCount;
-        public final String target;
-        public final String detail;
-        public final String error;
-        public final long updatedAt;
-        public final String runId;
-
-        SnapshotRow(String feature, String status, int installCount, int hitCount,
-                String target, String detail, String error, long updatedAt, String runId) {
-            this.feature = feature;
-            this.status = status;
-            this.installCount = installCount;
-            this.hitCount = hitCount;
-            this.target = target;
-            this.detail = detail;
-            this.error = error;
-            this.updatedAt = updatedAt;
-            this.runId = runId;
-        }
-    }
+    public record SnapshotRow(String feature, String status, int installCount, int hitCount, String target,
+            String detail, String error, long updatedAt, String runId) {}
 
     public static synchronized java.util.List<SnapshotRow> snapshotRows() {
         java.util.List<SnapshotRow> rows = new java.util.ArrayList<>();
@@ -166,8 +155,19 @@ public final class SelfCheckRegistry {
         return rows;
     }
 
+    private static void invalidatePendingHits(String feature) {
+        HitMirror mirror = HIT_MIRRORS.get(feature);
+        if (mirror == null) {
+            return;
+        }
+        synchronized (mirror) {
+            mirror.hasPending = false;
+        }
+    }
+
     private static void mirror(String feature, Entry entry) {
         entry.updatedAt = System.currentTimeMillis();
+        invalidatePendingHits(feature);
         if (HookConfig.isStandaloneEmbedded()) {
             if (HookConfig.isDebugEnabled()) {
                 logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + entry.status
@@ -175,26 +175,92 @@ public final class SelfCheckRegistry {
             }
             return;
         }
+        final String status = entry.status;
+        final String target = entry.target;
+        final int installCount = entry.installCount;
+        final int hitCount = entry.hitCount;
+        final String detail = entry.detail;
+        final String error = entry.error;
+        HIT_MIRROR.execute(() -> {
+            Context context = HookConfig.resolveModuleContextForHooks();
+            if (context == null) {
+                return;
+            }
+            submit(context, feature, status, target, installCount, hitCount,
+                    detail, error, RUN_ID);
+            if (HookConfig.isDebugEnabled()) {
+                logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + status
+                        + " hits=" + hitCount + " target=" + target);
+            }
+        });
+    }
+
+    /**
+     * Coalesce a hit update and deliver it on the shared background thread. The in-memory
+     * count is exact; only the persisted snapshot is rate-limited, so a hot hook never waits
+     * on the module provider or a broadcast.
+     */
+    private static void mirrorHits(String feature, Entry entry) {
+        entry.updatedAt = System.currentTimeMillis();
+        if (HookConfig.isStandaloneEmbedded()) {
+            return;
+        }
+        HitMirror mirror = HIT_MIRRORS.computeIfAbsent(feature, key -> new HitMirror());
+        long delay;
+        synchronized (mirror) {
+            mirror.status = entry.status;
+            mirror.target = entry.target;
+            mirror.installCount = entry.installCount;
+            mirror.hitCount = entry.hitCount;
+            mirror.detail = entry.detail;
+            mirror.error = entry.error;
+            mirror.hasPending = true;
+            if (mirror.scheduled) {
+                return;
+            }
+            mirror.scheduled = true;
+            delay = SelfCheckHitMirrorPolicy.delayMillis(
+                    System.currentTimeMillis(), mirror.lastMirroredAt, HIT_MIRROR_INTERVAL_MS);
+        }
+        HIT_MIRROR.schedule(() -> flushHits(feature), delay, TimeUnit.MILLISECONDS);
+    }
+
+    private static void flushHits(String feature) {
+        HitMirror mirror = HIT_MIRRORS.get(feature);
+        if (mirror == null) {
+            return;
+        }
+        String status;
+        String target;
+        String detail;
+        String error;
+        int installCount;
+        int hitCount;
+        boolean pending;
+        synchronized (mirror) {
+            pending = mirror.hasPending;
+            status = mirror.status;
+            target = mirror.target;
+            detail = mirror.detail;
+            error = mirror.error;
+            installCount = mirror.installCount;
+            hitCount = mirror.hitCount;
+            mirror.hasPending = false;
+            mirror.scheduled = false;
+            mirror.lastMirroredAt = System.currentTimeMillis();
+        }
+        if (!pending) {
+            return;
+        }
         Context context = HookConfig.resolveModuleContextForHooks();
         if (context == null) {
             return;
         }
-        submit(context, feature, entry.status, entry.target, entry.installCount, entry.hitCount,
-                entry.detail, entry.error, RUN_ID);
+        submit(context, feature, status, target, installCount, hitCount, detail, error, RUN_ID);
         if (HookConfig.isDebugEnabled()) {
-            logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + entry.status
-                    + " hits=" + entry.hitCount + " target=" + entry.target);
+            logForHooks("ZaloPatch: [SelfCheck] " + feature + " " + status
+                    + " hits=" + hitCount + " target=" + target);
         }
-    }
-
-    /**
-     * Đợt B/C: hit chỉ cập nhật trong bộ nhớ, không lên lịch IPC nữa.
-     * Trước đây mỗi feature có một lần mirror sau tối đa 1 giây qua executor
-     * nền; nay bỏ hẳn executor đó. Số hit trong bộ nhớ vẫn chính xác và xem
-     * được qua snapshotRows() trong cùng tiến trình.
-     */
-    private static void mirrorHits(String feature, Entry entry) {
-        entry.updatedAt = System.currentTimeMillis();
     }
 
     public static void submit(Context context, String feature, String status, String target,
@@ -292,6 +358,19 @@ public final class SelfCheckRegistry {
             XpLog.i(message);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Per-feature coalescing state for hit reporting. */
+    private static final class HitMirror {
+        String status = "";
+        String target = "";
+        String detail = "";
+        String error = "";
+        int installCount;
+        int hitCount;
+        boolean hasPending;
+        boolean scheduled;
+        long lastMirroredAt;
     }
 
     private static final class Entry {

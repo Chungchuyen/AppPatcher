@@ -14,7 +14,6 @@ import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
-import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.GridLayout;
@@ -25,11 +24,14 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
+import androidx.core.widget.TextViewCompat;
 
 import com.ez.zalopatch.HookConfig;
 import com.apppatcher.module.R;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import com.google.android.material.color.MaterialColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.shape.MaterialShapeDrawable;
+import com.google.android.material.shape.ShapeAppearanceModel;
 
 import java.io.InputStream;
 import java.util.List;
@@ -39,7 +41,7 @@ import java.util.function.Consumer;
 /**
  * Native emoji picker for the reaction bar.
  *
- * <p>Shows a real AppCompat dialog ({@link AlertDialog.Builder} on
+ * <p>Shows a real Material 3 dialog ({@link MaterialAlertDialogBuilder} on
  * {@code Theme.ZaloPatch}) whose choices are the host's own
  * {@code assets/emoji_by_cate.json} entries, filtered to native Unicode emoji. There is no
  * text input and nothing here sends, navigates or mutates the host: the only outbound
@@ -48,7 +50,7 @@ import java.util.function.Consumer;
  * <p>The host process cannot resolve this module's resource ids, so the dialog runs on a
  * minimal themed wrapper that keeps the host Activity as its base (window token, window
  * services) but exposes the module's resources, assets and class loader. The inflater is
- * cloned into that wrapper so the module layouts and view classes resolve from the
+ * cloned into that wrapper so the Material layouts and view classes resolve from the
  * module APK.
  */
 final class ReactionEmojiDialog {
@@ -56,7 +58,7 @@ final class ReactionEmojiDialog {
         void onEmoji(String emoji);
     }
 
-    private static final String MODULE_PACKAGE = "com.apppatcher.module";
+    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
     private static final int CONTENT_PADDING_HORIZONTAL_DP = 24;
     private static final int CONTENT_PADDING_BOTTOM_DP = 8;
     private static final int LABEL_PADDING_TOP_DP = 12;
@@ -81,15 +83,6 @@ final class ReactionEmojiDialog {
     private static volatile String moduleContextUnavailableReason;
 
     private ReactionEmojiDialog() {
-    }
-
-    /**
-     * Shows the picker, or returns {@code false} without showing anything when the host
-     * catalogue is missing or malformed, when there is no host Activity to own the dialog,
-     * or when this module's resources cannot be used from the host process.
-     */
-    static boolean show(Context hostContext, Callback callback, Runnable onCancel) {
-        return showFailure(hostContext, callback, onCancel) == null;
     }
 
     /** Null means shown. Failures contain fixed stage codes and class metadata, never payloads. */
@@ -159,18 +152,6 @@ final class ReactionEmojiDialog {
         }
     }
 
-    /** Resolves a theme color attribute, or null when the theme does not define it. */
-    private static Integer themeColorOrNull(Context context, int attrRes) {
-        TypedArray attributes = context.obtainStyledAttributes(new int[]{attrRes});
-        try {
-            return attributes.hasValue(0) ? attributes.getColor(0, 0) : null;
-        } catch (Throwable ignored) {
-            return null;
-        } finally {
-            attributes.recycle();
-        }
-    }
-
     /**
      * Styles the reaction bar's add button as a Material 3 primary-container text pill, using
      * the module theme's own color roles and shape tokens. The visible label and 48dp touch
@@ -191,30 +172,22 @@ final class ReactionEmojiDialog {
             return;
         }
         try {
-            Integer container = themeColorOrNull(themed, R.attr.colorPrimaryContainer);
-            Integer onContainer = themeColorOrNull(themed, R.attr.colorOnPrimaryContainer);
-            // B2: 2 attr trên đã gán rõ trong Theme.ZaloPatch (sáng/tối). Chỉ
-            // dự phòng khi theme thiếu chúng (vd đổi parent lần nữa): dùng
-            // surfaceVariant/onSurface để nút "+" không bao giờ mất nền pill
-            // + màu chữ nữa. Vẫn return sớm nếu cả dự phòng cũng thiếu.
-            if (container == null) {
-                container = themeColorOrNull(themed, R.attr.colorSurfaceVariant);
-            }
-            if (onContainer == null) {
-                onContainer = themeColorOrNull(themed, R.attr.colorOnSurface);
-            }
+            Integer container = MaterialColors.getColorOrNull(
+                    themed, com.google.android.material.R.attr.colorPrimaryContainer);
+            Integer onContainer = MaterialColors.getColorOrNull(
+                    themed, com.google.android.material.R.attr.colorOnPrimaryContainer);
             if (container == null || onContainer == null) {
                 return;
             }
-            // Full-corner pill, same shape as the old Material shape: half the
-            // 48dp minimum height as the corner radius.
-            float pillRadius = dp(hostContext, ADD_BUTTON_MIN_SIZE_DP / 2);
-            GradientDrawable content = new GradientDrawable();
-            content.setColor(container);
-            content.setCornerRadius(pillRadius);
-            GradientDrawable mask = new GradientDrawable();
-            mask.setColor(android.graphics.Color.WHITE);
-            mask.setCornerRadius(pillRadius);
+            ShapeAppearanceModel shape = ShapeAppearanceModel.builder(
+                    themed,
+                    com.google.android.material.R.style.ShapeAppearance_Material3_Corner_Full,
+                    com.google.android.material.R.style.ShapeAppearance_Material3_Corner_Full)
+                    .build();
+            MaterialShapeDrawable content = new MaterialShapeDrawable(shape);
+            content.setFillColor(ColorStateList.valueOf(container));
+            MaterialShapeDrawable mask = new MaterialShapeDrawable(shape);
+            mask.setFillColor(ColorStateList.valueOf(android.graphics.Color.WHITE));
             button.setBackground(new RippleDrawable(
                     ColorStateList.valueOf(
                             ColorUtils.setAlphaComponent(onContainer, FAB_RIPPLE_ALPHA)),
@@ -272,7 +245,7 @@ final class ReactionEmojiDialog {
                 new ScrollView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final AlertDialog dialog = new AlertDialog.Builder(themed)
+        final AlertDialog dialog = new MaterialAlertDialogBuilder(themed)
                 .setTitle(R.string.zp_emoji_picker_title)
                 .setView(scroll)
                 .setNegativeButton(R.string.zp_emoji_picker_cancel, null)
@@ -336,19 +309,15 @@ final class ReactionEmojiDialog {
                              ReactionEmojiGrid.Metrics metrics, Selection selection,
                              AlertDialog dialog) {
         Drawable.ConstantState cellState = cellBackgroundState(themed);
-        // colorPrimary là attr của AppCompat, không có trong R.attr của app
-        // (xem ap_attrs.xml) — phải đọc qua R của AppCompat, như
-        // cellBackgroundState() dùng selectableItemBackgroundBorderless.
-        Integer labelColor = themeColorOrNull(themed, androidx.appcompat.R.attr.colorPrimary);
+        Integer labelColor = MaterialColors.getColorOrNull(
+                themed, com.google.android.material.R.attr.colorPrimary);
 
         for (ReactionEmojiCatalog.Category category : categories) {
-            if (!category.title.isEmpty()) {
+            if (!category.title().isEmpty()) {
                 TextView label = new TextView(themed);
-                label.setText(category.title);
-                // Material 3 TitleSmall: 14sp, medium weight.
-                label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                label.setLetterSpacing(0.1f);
+                label.setText(category.title());
+                TextViewCompat.setTextAppearance(label,
+                        com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
                 if (labelColor != null) {
                     label.setTextColor(labelColor);
                 }
@@ -359,7 +328,7 @@ final class ReactionEmojiDialog {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             GridLayout grid = new GridLayout(themed);
-            grid.setColumnCount(metrics.columns);
+            grid.setColumnCount(metrics.columns());
             grid.setUseDefaultMargins(false);
             grid.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
             // Full content width: the cells keep their fixed 48dp width and GridLayout
@@ -367,7 +336,7 @@ final class ReactionEmojiDialog {
             content.addView(grid, new LinearLayout.LayoutParams(
                     availableWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            for (String emoji : category.emojis) {
+            for (String emoji : category.emojis()) {
                 grid.addView(emojiCell(themed, emoji, cellState, metrics, selection, dialog),
                         cellParams(metrics));
             }
@@ -379,7 +348,7 @@ final class ReactionEmojiDialog {
                                       AlertDialog dialog) {
         TextView item = new TextView(themed);
         item.setText(emoji);
-        item.setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.cellWidthPx * GLYPH_CELL_RATIO);
+        item.setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.cellWidthPx() * GLYPH_CELL_RATIO);
         item.setGravity(Gravity.CENTER);
         item.setIncludeFontPadding(false);
         item.setFocusable(true);
@@ -403,8 +372,8 @@ final class ReactionEmojiDialog {
     private static GridLayout.LayoutParams cellParams(ReactionEmojiGrid.Metrics metrics) {
         GridLayout.LayoutParams params = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1), GridLayout.spec(GridLayout.UNDEFINED, 1));
-        params.width = metrics.cellWidthPx;
-        params.height = metrics.rowHeightPx;
+        params.width = metrics.cellWidthPx();
+        params.height = metrics.rowHeightPx();
         return params;
     }
 
@@ -619,7 +588,7 @@ final class ReactionEmojiDialog {
         public ClassLoader getClassLoader() {
             // The module package context is created without INCLUDE_CODE, so its own loader
             // is the host/system one. The loader that actually owns the module dex is the one
-            // that loaded this class, and it can resolve the module's classes and views.
+            // that loaded this class, and it can resolve Material's classes and views.
             return ReactionEmojiDialog.class.getClassLoader();
         }
 
@@ -652,7 +621,7 @@ final class ReactionEmojiDialog {
 
         /**
          * The inherited implementation clones the base inflater into this wrapper, but the
-         * clone identity is not part of its contract, so verify it here: the module
+         * clone identity is not part of its contract, so verify it here: the Material
          * layouts must be inflated with the module resources of this wrapper.
          */
         @Override

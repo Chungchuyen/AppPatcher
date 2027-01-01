@@ -1,13 +1,12 @@
 package com.ez.zalopatch;
 
-import com.apppatcher.module.BuildConfig;
 import com.apppatcher.module.R;
+import com.apppatcher.module.BuildConfig;
 
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -22,8 +21,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.widget.Toolbar;
-import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -34,7 +31,7 @@ import androidx.preference.PreferenceScreen;
 import androidx.preference.PreferenceViewHolder;
 import androidx.transition.Slide;
 
-import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -60,6 +57,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
     static final String ROUTE_HISTORY = SettingsRoutes.ROUTE_HISTORY;
     static final String ROUTE_RULES = SettingsRoutes.ROUTE_RULES;
     static final String ROUTE_RECORDINGS = SettingsRoutes.ROUTE_RECORDINGS;
+    static final String ROUTE_CALL_RELIABILITY = SettingsRoutes.ROUTE_CALL_RELIABILITY;
     static final String ROUTE_BACKUP = SettingsRoutes.ROUTE_BACKUP;
     static final String ROUTE_DIAGNOSTICS = SettingsRoutes.ROUTE_DIAGNOSTICS;
     static final String ROUTE_UPDATES = SettingsRoutes.ROUTE_UPDATES;
@@ -200,7 +198,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             labels[index] = instanceOption(packageName, installed[index]);
             if (packageName.equals(selectedPackage)) checked = index;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
         Context themed = builder.getContext();
         android.content.res.TypedArray style = themed.obtainStyledAttributes(null,
                 androidx.appcompat.R.styleable.AlertDialog,
@@ -257,10 +255,6 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         getSupportFragmentManager().popBackStackImmediate(
                 null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE);
         openInitialRoute(intent);
-    }
-
-    static Intent routeIntent(Context context, String route) {
-        return SettingsRoutes.routeIntent(context, route);
     }
 
     @Override
@@ -360,6 +354,8 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             ((DashboardFragment) fragment).refresh();
         } else if (fragment instanceof SectionActivity.SettingsFragment) {
             ((SectionActivity.SettingsFragment) fragment).refreshDeveloperEnvironment();
+        } else if (fragment instanceof CallReliabilityActivity.ReliabilityFragment) {
+            ((CallReliabilityActivity.ReliabilityFragment) fragment).refreshRootAccess();
         }
     }
 
@@ -380,6 +376,8 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             ((DashboardFragment) fragment).refresh();
         } else if (fragment instanceof SectionActivity.SettingsFragment) {
             ((SectionActivity.SettingsFragment) fragment).refreshDeveloperEnvironment();
+        } else if (fragment instanceof CallReliabilityActivity.ReliabilityFragment) {
+            ((CallReliabilityActivity.ReliabilityFragment) fragment).refreshRootAccess();
         }
     }
 
@@ -415,14 +413,18 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             }
         } else if (ROUTE_RECORDINGS.equals(route)) {
             openPage(new CallRecordingsActivity.RecordingsFragment(), getString(R.string.zp_call_recordings_title));
+        } else if (ROUTE_CALL_RELIABILITY.equals(route)) {
+            openPage(new CallReliabilityActivity.ReliabilityFragment(),
+                    getString(R.string.zp_call_reliability_title));
         } else if (ROUTE_BACKUP.equals(route)) {
             openPage(new SettingsBackupActivity.BackupFragment(), getString(R.string.zp_backup_title));
         } else if (ROUTE_DIAGNOSTICS.equals(route)) {
             openPage(new DiagnosticReportActivity.ReportFragment(),
                     getString(R.string.zp_diagnostic_title));
+        } else if (ROUTE_UPDATES.equals(route)) {
+            openPage(new ModuleUpdateActivity.UpdateFragment(),
+                    getString(R.string.zp_updates_title));
         }
-        // AppPatcher: route cập nhật module gốc không mở màn hình nào
-        // (cập nhật qua Release AppPatcher, không tải APK Zalo Patch riêng).
     }
 
     private void showDashboard() {
@@ -441,21 +443,6 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(depth > 0);
-        }
-        if (depth > 0) {
-            // AppCompat Toolbar không giữ tint cho icon điều hướng: nút quay lại
-            // chỉ xuất hiện khi setDisplayHomeAsUpEnabled(true) ở trên
-            // (applyChrome chạy lúc depth 0 nên chưa có icon để tô), vì vậy tô
-            // lại đúng lúc icon tồn tại, bằng accent hiện tại.
-            Toolbar toolbar = findViewById(R.id.zp_toolbar);
-            if (toolbar != null) {
-                Drawable navIcon = toolbar.getNavigationIcon();
-                if (navIcon != null) {
-                    Drawable tinted = DrawableCompat.wrap(navIcon).mutate();
-                    DrawableCompat.setTint(tinted, ZpUiTheme.read(this).accent);
-                    toolbar.setNavigationIcon(tinted);
-                }
-            }
         }
         Fragment fragment = getSupportFragmentManager()
                 .findFragmentById(R.id.zp_settings_content);
@@ -484,16 +471,16 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             try {
                 if (requestCode == REQUEST_SETTINGS_EXPORT) {
                     writeText(context, uri, SettingsBackup.exportJson(context));
-                    showToast(context.getString(R.string.zp_backup_exported), Toast.LENGTH_SHORT);
+                    showToast(getString(R.string.zp_backup_exported), Toast.LENGTH_SHORT);
                 } else if (requestCode == REQUEST_SETTINGS_IMPORT) {
                     try (InputStream input = context.getContentResolver().openInputStream(uri)) {
                         if (input == null) {
                             throw new IllegalStateException(
-                                    context.getString(R.string.zp_output_unavailable));
+                                    getString(R.string.zp_output_unavailable));
                         }
                         // importJson records each imported key with SettingsChanges itself.
                         int count = SettingsBackup.importJson(context, input);
-                        showToast(context.getString(R.string.zp_backup_imported, count),
+                        showToast(getString(R.string.zp_backup_imported, count),
                                 Toast.LENGTH_SHORT);
                     }
                 } else if (requestCode == REQUEST_HISTORY_EXPORT) {
@@ -501,21 +488,21 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                             OutputStream output = context.getContentResolver().openOutputStream(uri, "w")) {
                         if (output == null) {
                             throw new IllegalStateException(
-                                    context.getString(R.string.zp_output_unavailable));
+                                    getString(R.string.zp_output_unavailable));
                         }
                         try (Writer writer = new BufferedWriter(
                                 new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
                             history.exportJson(writer);
                         }
                     }
-                    showToast(context.getString(R.string.zp_history_exported), Toast.LENGTH_SHORT);
+                    showToast(getString(R.string.zp_history_exported), Toast.LENGTH_SHORT);
                 }
             } catch (Exception exception) {
                 if (HookConfig.isDebugEnabled()) {
                     Log.w(TAG, "Document operation failed request=" + requestCode, exception);
                 }
-                showToast(context.getString(R.string.zp_operation_failed,
-                        documentFailureMessage(context, requestCode, exception)), Toast.LENGTH_SHORT);
+                showToast(getString(R.string.zp_operation_failed,
+                        documentFailureMessage(this, requestCode, exception)), Toast.LENGTH_SHORT);
             }
         }, "settings-document-io").start();
     }
@@ -747,7 +734,15 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             });
             section.add(language);
 
-            // AppPatcher: không có hàng Cập nhật của module gốc; cập nhật qua Release AppPatcher.
+            updates = PreferenceUi.nav(context, getString(R.string.zp_updates_title), null);
+            updates.setIcon(R.drawable.ic_zp_download);
+            updates.setKey(INTERNAL_UPDATES);
+            updates.setOnPreferenceClickListener(preference -> {
+                host().openPage(new ModuleUpdateActivity.UpdateFragment(),
+                        getString(R.string.zp_updates_title));
+                return true;
+            });
+            section.add(updates);
 
             ZpRowPreference backup = PreferenceUi.nav(context,
                     getString(R.string.zp_backup_title), null);
@@ -763,7 +758,9 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
 
         private ZpRowPreference navigationRow(Tweaks.Section tweakSection) {
             String title = getString(tweakSection.titleRes);
-            ZpRowPreference preference = PreferenceUi.nav(requireContext(), title, null);
+            String summary = tweakSection == Tweaks.Section.SYSTEM
+                    ? getString(R.string.zp_system_summary) : null;
+            ZpRowPreference preference = PreferenceUi.nav(requireContext(), title, summary);
             preference.setIcon(tweakSection.iconRes);
             preference.setOnPreferenceClickListener(clicked -> {
                 host().openPage(SectionActivity.SettingsFragment.forSection(tweakSection.id), title);
@@ -786,7 +783,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             refreshInstance(target);
             refreshRuntimeStatus(target);
             refreshLsposedScope();
-            // AppPatcher: không kiểm tra cập nhật module gốc.
+            refreshModuleUpdate(context, true);
             if (filter != null) {
                 // The custom-rule total needs a JSON parse off the main thread; the value is
                 // posted back to the row like the other async page loads. The target context is
@@ -839,7 +836,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             int pending = SettingsChanges.pendingCount(context);
             ConfigSnapshot active = SettingsChanges.active(context);
             boolean prepare = active == null
-                    || active.moduleVersion != BuildConfig.VERSION_CODE;
+                    || active.moduleVersion() != BuildConfig.VERSION_CODE;
             String chip;
             int color;
             String selectedPackage = host().selectedInstancePackage();
@@ -881,8 +878,8 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             } else {
                 RuntimeEnvironment.Snapshot environment =
                         RuntimeEnvironment.current(context);
-                String runtime = environment.reported
-                        ? getString(frameworkTitle(environment.framework))
+                String runtime = environment.reported()
+                        ? getString(frameworkTitle(environment.framework()))
                         : getString(R.string.zp_dashboard_runtime_unobserved);
                 identity.setSummary(getString(
                         R.string.zp_dashboard_identity_summary, zaloVersion, runtime));
@@ -896,37 +893,11 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
          */
         private void refreshRuntimeStatus(Context context) {
             if (runtimeStatus == null) return;
-            SelfCheckData.Counts counts = SelfCheckData.counts(SelfCheckData.load(context));
+            List<SelfCheckData.Row> rows = SelfCheckData.load(context);
+            SelfCheckData.Counts counts = SelfCheckData.counts(rows);
             List<ZpRowStyle.Chip> chips = new ArrayList<>();
-            if (counts.failed > 0) {
-                chips.add(new ZpRowStyle.Chip(
-                        getString(R.string.zp_status_failed, counts.failed),
-                        R.color.zp_status_error));
-            }
-            if (counts.stale > 0) {
-                chips.add(new ZpRowStyle.Chip(
-                        getString(R.string.zp_status_stale, counts.stale),
-                        R.color.zp_status_warn));
-            }
-            if (counts.active > 0) {
-                chips.add(new ZpRowStyle.Chip(
-                        getString(R.string.zp_status_active, counts.active),
-                        R.color.zp_status_active));
-            }
-            if (counts.installedNoHits > 0) {
-                chips.add(new ZpRowStyle.Chip(
-                        getString(R.string.zp_status_installed, counts.installedNoHits),
-                        R.color.zp_status_neutral));
-            }
-            if (counts.disabled > 0) {
-                chips.add(new ZpRowStyle.Chip(
-                        getString(R.string.zp_status_disabled, counts.disabled),
-                        R.color.zp_status_neutral));
-            }
-            if (counts.other > 0) {
-                chips.add(new ZpRowStyle.Chip(
-                        getString(R.string.zp_status_other, counts.other),
-                        R.color.zp_status_neutral));
+            for (SelfCheckStatus status : SelfCheckStatus.values()) {
+                if (counts.of(status) > 0) chips.add(counts.chip(this, status));
             }
             if (chips.isEmpty()) {
                 chips.add(new ZpRowStyle.Chip(
@@ -934,9 +905,14 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                         R.color.zp_status_neutral));
             }
             runtimeStatus.chips(chips.toArray(new ZpRowStyle.Chip[0]));
+            long latest = SelfCheckData.latestUpdatedAt(rows);
             runtimeStatus.setSummary(counts.total() == 0
-                    ? getString(R.string.zp_runtime_status_empty) : null);
-            runtimeStatus.rowStyle().setIconTint(runtimeDotColor(counts));
+                    ? getString(R.string.zp_runtime_status_empty)
+                    : latest > 0L
+                    ? getString(R.string.zp_updated_relative,
+                            RelativeTime.ago(getResources(), latest))
+                    : null);
+            runtimeStatus.rowStyle().setIconTint(counts.worst().colorRes);
             runtimeStatus.refreshStyle();
         }
 
@@ -950,25 +926,15 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             return R.string.zp_runtime_framework_unknown;
         }
 
-        private int runtimeDotColor(SelfCheckData.Counts counts) {
-            String status = SelfCheckData.representativeStatus(
-                    counts.failed, counts.stale, counts.active,
-                    counts.installedNoHits, counts.disabled);
-            if ("failed".equals(status)) return R.color.zp_status_error;
-            if ("stale".equals(status)) return R.color.zp_status_warn;
-            if ("active".equals(status)) return R.color.zp_status_active;
-            return R.color.zp_status_neutral;
-        }
-
         private void refreshModuleUpdate(Context context, boolean allowAutoCheck) {
             if (updates == null || !isAdded()) return;
             ModuleUpdateStore.Snapshot snapshot = ModuleUpdateStore.load(context);
-            if (snapshot.isUpdateAvailable() && snapshot.release != null) {
+            if (snapshot.isUpdateAvailable() && snapshot.release() != null) {
                 updates.value(null);
                 updates.chips(new ZpRowStyle.Chip(
-                        getString(R.string.zp_update_available_chip, snapshot.release.versionName),
+                        getString(R.string.zp_update_available_chip, snapshot.release().versionName()),
                         R.color.zp_status_active));
-            } else if ("up_to_date".equals(snapshot.status)) {
+            } else if ("up_to_date".equals(snapshot.status())) {
                 updates.chips();
                 updates.value(getString(R.string.zp_update_up_to_date));
             } else {
@@ -1048,20 +1014,20 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                 lsposedScope.setSummary(null);
                 lsposedScope.rowStyle().setIconTint(R.color.zp_status_neutral);
             } else {
-                switch (snapshot.status) {
+                switch (snapshot.status()) {
                     case MISSING:
                         lsposedScope.setEnabled(restartAvailable);
                         lsposedScope.value(null);
                         lsposedScope.chips(new ZpRowStyle.Chip(
                                 getString(R.string.zp_lsposed_scope_missing),
                                 R.color.zp_status_warn));
-                        lsposedScope.setSummary(String.join(", ", snapshot.missingTargets));
+                        lsposedScope.setSummary(String.join(", ", snapshot.missingTargets()));
                         lsposedScope.rowStyle().setIconTint(R.color.zp_status_warn);
                         break;
                     case IN_SCOPE:
                         lsposedScope.setEnabled(restartAvailable);
                         lsposedScope.chips();
-                        lsposedScope.value(getString(snapshot.multiUserProfiles
+                        lsposedScope.value(getString(snapshot.multiUserProfiles()
                                 ? R.string.zp_lsposed_scope_in_scope_current_user
                                 : R.string.zp_lsposed_scope_in_scope));
                         lsposedScope.setSummary(null);
@@ -1071,7 +1037,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                         lsposedScope.setEnabled(restartAvailable);
                         lsposedScope.chips();
                         lsposedScope.value(null);
-                        lsposedScope.setSummary(String.join(", ", snapshot.installedTargets));
+                        lsposedScope.setSummary(String.join(", ", snapshot.installedTargets()));
                         lsposedScope.rowStyle().setIconTint(R.color.zp_status_neutral);
                         break;
                     case NO_TARGETS:
@@ -1109,7 +1075,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                     self.scopeRequestInFlight = false;
                     running = self.lastRunningTargets;
                     if (self.isAdded()) {
-                        self.applyLsposedScope(outcome.snapshot);
+                        self.applyLsposedScope(outcome.snapshot());
                         self.refreshLsposedScope();
                     }
                 }
@@ -1196,12 +1162,30 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                     matches.add(entry);
                 }
             }
-            if (matches.isEmpty()) {
+            boolean reliabilityMatch = PreferenceUi.matchesSearch(query,
+                    getString(R.string.zp_call_reliability_title),
+                    getString(R.string.zp_call_reliability_nav_summary),
+                    getString(R.string.zp_calls_title),
+                    getString(R.string.zp_notification_filter_title));
+            if (matches.isEmpty() && !reliabilityMatch) {
                 results.addPreference(PreferenceUi.info(requireContext(),
                         getString(R.string.zp_search_no_results), null));
                 return;
             }
             ZpSection resultSection = ZpSection.in(results);
+            if (reliabilityMatch) {
+                ZpRowPreference row = PreferenceUi.nav(requireContext(),
+                        getString(R.string.zp_call_reliability_title),
+                        getString(R.string.zp_calls_title));
+                row.setKey("search.call_reliability");
+                row.setOnPreferenceClickListener(clicked -> {
+                    hideSearchKeyboard();
+                    settingsHost().openPage(new CallReliabilityActivity.ReliabilityFragment(),
+                            getString(R.string.zp_call_reliability_title));
+                    return true;
+                });
+                resultSection.add(row);
+            }
             for (Tweaks.SettingDef entry : matches) {
                 String sectionTitle = getString(entry.section().titleRes);
                 ZpRowPreference row = PreferenceUi.nav(requireContext(),
@@ -1215,7 +1199,7 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
             }
         }
 
-        private void openResult(Tweaks.SettingDef entry) {
+        private void hideSearchKeyboard() {
             View focus = requireActivity().getCurrentFocus();
             if (focus != null) {
                 InputMethodManager keyboard = (InputMethodManager) requireContext()
@@ -1224,6 +1208,10 @@ public final class StatusActivity extends ZpSettingsActivity implements Settings
                     keyboard.hideSoftInputFromWindow(focus.getWindowToken(), 0);
                 }
             }
+        }
+
+        private void openResult(Tweaks.SettingDef entry) {
+            hideSearchKeyboard();
             Tweaks.Section section = entry.section();
             String sectionTitle = getString(section.titleRes);
             if (section == Tweaks.Section.NOTIFICATIONS) {

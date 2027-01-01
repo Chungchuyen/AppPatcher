@@ -13,7 +13,7 @@ Ngày lập: 21/12/2026, theo rà soát AppPatcher v1.3.2.
 |---|---|---|---|
 | Facebook (`com.facebook.katana`) | Loukious/FacebookAppAdsRemover | 1.27 + chọn lọc 1.29 (v1.4.5) | Không có file LICENSE trong repo gốc |
 | TikTok (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`) | hik0w/TiktokPatchXposed | 4.5.0 | MIT (`LICENSE-TIKTOK.txt`) |
-| Zalo (`com.zing.zalo`) | amarinne/zalo-patch | 0.6.1 + chọn lọc 0.6.2/0.6.3 (v1.3.7) | MIT (`LICENSE-ZALO.txt`) |
+| Zalo (`com.zing.zalo`) | amarinne/zalo-patch | 0.6.3 nguyên lõi, tag `v0.6.3` commit `6e5ee279` (v1.5.6) | MIT (`LICENSE-ZALO.txt`) |
 | Messenger (`com.facebook.orca`) | FacebookGoodies (YMGPwcca) — chỉ phần Messenger | 584.1–591.1 (1.5.6 chọn lọc, v1.4.5) | Apache-2.0 (`LICENSE-FacebookGoodies.txt`) |
 | Google Photos (`com.google.android.apps.photos`) | PixelMask (kinginu) | Chưa ghi phiên bản đã gộp trong repo | MIT (`LICENSE-PixelMask.txt`) |
 | Gmail (`com.google.android.gm`) | Gmail Hide Ads (MrxSiN) | Chưa ghi phiên bản đã gộp trong repo | GPL-3.0 (`LICENSE-GmailHideAds.txt`) |
@@ -122,3 +122,16 @@ mới mà không ghi lại hash/tag của bản đó.
 - DexKit 2.2.0 → 2.3.1 (LuckyPray/DexKit `57701b7f`).
 - Giữ lệch riêng: COUI tiếng Việt, công tắc tổng, mic Zalo/hoãn quét
   DexKit, catalog theo công tắc, workflow không artifact, 7 gói.
+
+## Cập nhật đúng zalo-patch 0.6.3 (AppPatcher v1.5.6, 01/01/2027)
+
+- Lõi `com.ez.zalopatch` thay bằng đúng mã nguồn gốc tag `v0.6.3`
+  commit `6e5ee27954083257f79904fd80e14ea8137dc3b0` (main + modern),
+  kèm `symbol-schema.json`, resource còn thiếu và unit test gốc.
+- Khác gốc có chủ đích, chỉ ở điểm nối AppPatcher: import
+  `R`/`BuildConfig` theo package `com.apppatcher.module`; công tắc
+  tổng `module.enabled` mặc định bật và cổng dừng trong
+  `ZaloPatchModule`; `SettingsStore.publishSettings()` cho vỏ COUI
+  và sao lưu/khôi phục; `ModuleNativeLoader.rememberModuleInfo()`.
+- Không thêm FileProvider/quyền cài đặt cho tự cập nhật riêng của
+  Zalo Patch gốc; cập nhật qua Release AppPatcher.

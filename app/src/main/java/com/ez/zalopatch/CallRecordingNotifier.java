@@ -36,7 +36,7 @@ final class CallRecordingNotifier {
         }
         if (!canPost(context)) {
             updateSelfCheck(context, "failed", "permission", false,
-                    "Chưa có quyền thông báo");
+                    "Notification permission unavailable");
             return false;
         }
         NotificationManager manager = manager(context);
@@ -99,11 +99,11 @@ final class CallRecordingNotifier {
                             : R.string.zp_call_recording_notification_failed_text))
                     .build());
             updateSelfCheck(context, saved ? "active" : "failed", state, saved,
-                    saved ? "" : "Hoàn tất bản ghi âm thất bại");
+                    saved ? "" : "Recording finalization failed");
         } catch (RuntimeException failure) {
             // Notification service failures must not turn a published recording into a save failure.
             updateSelfCheck(context, "failed", state, false,
-                    "Gửi thông báo thất bại: " + failure.getClass().getSimpleName());
+                    "Notification delivery failed: " + failure.getClass().getSimpleName());
         }
     }
 

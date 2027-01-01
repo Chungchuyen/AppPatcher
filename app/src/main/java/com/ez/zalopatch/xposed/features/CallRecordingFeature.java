@@ -51,7 +51,7 @@ import com.ez.zalopatch.xposed.core.XpReflect;
 
 /** Default-off native ZRTC audio recorder for one-to-one voice and video calls. */
 public final class CallRecordingFeature extends Feature {
-    private static final String MODULE_PACKAGE = "com.apppatcher.module";
+    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
     private static final String TEMP_DIRECTORY = "zalo_patch_call_recordings";
     private static final String FEATURE_HOOKS = "calls.auto_record.hooks";
     /** Callback-path diagnostic: what fired and why start did or did not happen. */
@@ -172,8 +172,6 @@ public final class CallRecordingFeature extends Feature {
     @Override
     public void doHook() {
         if (!HookConfig.isEnabled(Tweaks.KEY_AUTO_RECORD_CALLS)) {
-            // Không nạp/kích hoạt guard phía Java; phía native mặc định tắt
-            // (enabled=false) nên callback native_init cũng trơ khi toggle tắt.
             SelfCheckRegistry.markDisabled(FEATURE_HOOKS, "ZRTC one-to-one call audio recorder");
             SelfCheckRegistry.markDisabled(FEATURE_NATIVE, "ZRTC native WAV recorder");
             SelfCheckRegistry.markDisabled(FEATURE_TRANSFER, "Private WAV transfer acknowledgment");
@@ -202,6 +200,9 @@ public final class CallRecordingFeature extends Feature {
             return;
         }
 
+        Context recoveryContext = HookConfig.resolveFallbackContextForHooks();
+        File[] pendingOrphans = snapshotPendingRecordings(recoveryContext);
+
         int hooks = hookPeerMetadata(peerClass);
         hooks += hookAudioStreamRegistration(peerClass);
         hooks += hookPeerTermination(peerClass);
@@ -217,9 +218,6 @@ public final class CallRecordingFeature extends Feature {
                 "PeerJNI callback and ZmInCallActivity audio lifecycle", hooks);
         SelfCheckRegistry.markInstalled(FEATURE_NATIVE,
                 "PeerJNI#zrtc_peer_start_record_audio", 1);
-        // Toggle bật và hook vòng đời đã cài xong mới armed native guard;
-        // armed sớm hơn sẽ memset cả khi tính năng lỗi/không dùng được.
-        ZrtcRecorderGuard.setEnabled(true);
         int guard = ZrtcRecorderGuard.status();
         SelfCheckRegistry.markStatus(FEATURE_NATIVE,
                 guard < 0 ? "failed" : "installed_no_hits",
@@ -240,33 +238,32 @@ public final class CallRecordingFeature extends Feature {
         }
         SelfCheckRegistry.markInstalled(FEATURE_METADATA,
                 "ZRTC partner ID and local contact databases", 1);
-        recoverPendingRecordings();
+        if (recoveryContext != null && pendingOrphans.length > 0) {
+            FINALIZER.execute(() -> recoverPendingRecordings(recoveryContext, pendingOrphans));
+        }
     }
 
     private int hookCallbackRegistration(Class<?> peerClass) {
         List<XpHooks.Handle> hooks = XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass,
-                "zrtc_peer_register_callback", new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (param.args == null || param.args.length < 2
-                                || !(param.args[0] instanceof Long) || param.args[1] == null) {
-                            return;
-                        }
-                        Object callback = param.args[1];
-                        if (!isCallCallback(callback.getClass())) {
-                            return;
-                        }
-                        hookCallbackClass(callback.getClass());
-                        long peerHandle = (Long) param.args[0];
-                        Session session = SESSIONS_BY_PEER.get(peerHandle);
-                        if (session == null) {
-                            session = new Session(peerHandle, PEER_PARTNERS.get(peerHandle));
-                        }
-                        SESSIONS.put(callback, session);
-                        SESSIONS_BY_PEER.put(peerHandle, session);
-                        recordEvent("reg:" + peerTag(peerHandle) + "#"
-                                + Integer.toHexString(System.identityHashCode(callback)));
+                "zrtc_peer_register_callback", (XpHooks.Before) param -> {
+                    if (param.args == null || param.args.length < 2
+                            || !(param.args[0] instanceof Long) || param.args[1] == null) {
+                        return;
                     }
+                    Object callback = param.args[1];
+                    if (!isCallCallback(callback.getClass())) {
+                        return;
+                    }
+                    hookCallbackClass(callback.getClass());
+                    long peerHandle = (Long) param.args[0];
+                    Session session = SESSIONS_BY_PEER.get(peerHandle);
+                    if (session == null) {
+                        session = new Session(peerHandle, PEER_PARTNERS.get(peerHandle));
+                    }
+                    SESSIONS.put(callback, session);
+                    SESSIONS_BY_PEER.put(peerHandle, session);
+                    recordEvent("reg:" + peerTag(peerHandle) + "#"
+                            + Integer.toHexString(System.identityHashCode(callback)));
                 });
         return hooks.size();
     }
@@ -275,16 +272,13 @@ public final class CallRecordingFeature extends Feature {
         int count = 0;
         for (String methodName : CallRecordingLifecycle.PEER_TERMINATION_METHODS) {
             count += XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass, methodName,
-                    new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
+                    (XpHooks.Before) param -> {
                     if (param.args == null || param.args.length == 0
                             || !(param.args[0] instanceof Long)) {
                         return;
                     }
                     stopForPeer((Long) param.args[0], "PeerJNI#" + methodName);
-                }
-            }).size();
+                    }).size();
         }
         return count;
     }
@@ -292,40 +286,34 @@ public final class CallRecordingFeature extends Feature {
     private int hookPeerMetadata(Class<?> peerClass) {
         int count = 0;
         count += XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass,
-                "zrtc_call_config_set_partner_id", new XpHooks.Before() {
-                    @Override
-                    public void before(XpHooks.HookParam param) {
-                        if (param.args != null && param.args.length >= 2
-                                && param.args[0] instanceof Long
-                                && param.args[1] instanceof Integer) {
-                            long uid = ((Integer) param.args[1]) & 0xffffffffL;
-                            if (uid > 0L) {
-                                CONFIG_PARTNERS.put((Long) param.args[0], String.valueOf(uid));
-                            }
+                "zrtc_call_config_set_partner_id", (XpHooks.Before) param -> {
+                    if (param.args != null && param.args.length >= 2
+                            && param.args[0] instanceof Long
+                            && param.args[1] instanceof Integer) {
+                        long uid = ((Integer) param.args[1]) & 0xffffffffL;
+                        if (uid > 0L) {
+                            CONFIG_PARTNERS.put((Long) param.args[0], String.valueOf(uid));
                         }
                     }
                 }).size();
-        XpHooks.Before bindPeer = new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                if (param.args == null || param.args.length < 2
-                        || !(param.args[0] instanceof Long) || !(param.args[1] instanceof Long)) {
-                    return;
-                }
-                String partner = CONFIG_PARTNERS.get((Long) param.args[1]);
-                if (partner != null && !partner.isEmpty()) {
-                    PEER_PARTNERS.put((Long) param.args[0], partner);
-                }
-                long peerHandle = (Long) param.args[0];
-                Session session = SESSIONS_BY_PEER.get(peerHandle);
-                if (session == null) {
-                    session = new Session(peerHandle, partner);
-                    SESSIONS_BY_PEER.put(peerHandle, session);
-                }
-                boolean outgoing = "zrtc_peer_make_call".equals(param.method.getName());
-                session.direction = outgoing ? "outgoing" : "incoming";
-                recordEvent("bind:" + (outgoing ? "out" : "in") + ":" + peerTag(peerHandle));
+        XpHooks.Before bindPeer = param -> {
+            if (param.args == null || param.args.length < 2
+                    || !(param.args[0] instanceof Long) || !(param.args[1] instanceof Long)) {
+                return;
             }
+            String partner = CONFIG_PARTNERS.get((Long) param.args[1]);
+            if (partner != null && !partner.isEmpty()) {
+                PEER_PARTNERS.put((Long) param.args[0], partner);
+            }
+            long peerHandle = (Long) param.args[0];
+            Session session = SESSIONS_BY_PEER.get(peerHandle);
+            if (session == null) {
+                session = new Session(peerHandle, partner);
+                SESSIONS_BY_PEER.put(peerHandle, session);
+            }
+            boolean outgoing = "zrtc_peer_make_call".equals(param.method.getName());
+            session.direction = outgoing ? "outgoing" : "incoming";
+            recordEvent("bind:" + (outgoing ? "out" : "in") + ":" + peerTag(peerHandle));
         };
         count += XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass, "zrtc_peer_make_call", bindPeer).size();
         count += XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass, "zrtc_peer_incoming_call", bindPeer).size();
@@ -339,9 +327,7 @@ public final class CallRecordingFeature extends Feature {
                 "zrtc_peer_register_out_audio_stream"
         }) {
             count += XpHooks.hookAllMethods(FEATURE_HOOKS, peerClass, methodName,
-                    new XpHooks.After() {
-                @Override
-                public void after(XpHooks.HookParam param) {
+                    (XpHooks.After) param -> {
                     if (param.args == null || param.args.length == 0
                             || !(param.args[0] instanceof Long)) {
                         return;
@@ -359,8 +345,7 @@ public final class CallRecordingFeature extends Feature {
                     recordEvent("stream:" + methodName.replace("zrtc_peer_register_", "")
                             + ":" + peerTag(peerHandle));
                     start(session, methodName);
-                }
-            }).size();
+                    }).size();
         }
         return count;
     }
@@ -373,7 +358,7 @@ public final class CallRecordingFeature extends Feature {
     private int hookCurrentCallback() {
         String className = SymbolSchema.stringForHooks(
                 HookConfig.resolveModuleContextForHooks(),
-                "symbols.call_recording.callback_class", "").value;
+                "symbols.call_recording.callback_class", "").value();
         if (className.isEmpty()) return 0;
         Class<?> callbackClass = XpReflect.findClassIfExists(className, classLoader);
         return callbackClass == null ? 0 : hookCallbackClass(callbackClass);
@@ -386,6 +371,7 @@ public final class CallRecordingFeature extends Feature {
             for (Method method : current.getDeclaredMethods()) {
                 String name = method.getName();
                 if (Modifier.isAbstract(method.getModifiers())
+                        || Modifier.isStatic(method.getModifiers())
                         || !CallRecordingLifecycle.observes(name)) {
                     continue;
                 }
@@ -408,83 +394,80 @@ public final class CallRecordingFeature extends Feature {
     }
 
     private XpHooks.Before callbackHook(final Method method) {
-        return new XpHooks.Before() {
-            @Override
-            public void before(XpHooks.HookParam param) {
-                String methodName = method.getName();
-                // Record the callback entry itself. Without this a connected call whose
-                // session is unbound (or not yet confirmed) leaves hit_count at 0, which is
-                // indistinguishable from hooks that never fired.
-                int entryState = firstInt(param.args);
-                OBSERVED_CALLBACKS.add(methodName
-                        + (entryState == Integer.MIN_VALUE ? "" : "(" + entryState + ")"));
-                recordEvent(methodName
-                        + (entryState == Integer.MIN_VALUE ? "" : "(" + entryState + ")"));
-                SelfCheckRegistry.incrementHit(FEATURE_HOOKS,
-                        param.thisObject.getClass().getName() + "#" + methodName,
+        return param -> {
+            String methodName = method.getName();
+            // Record the callback entry itself. Without this a connected call whose
+            // session is unbound (or not yet confirmed) leaves hit_count at 0, which is
+            // indistinguishable from hooks that never fired.
+            int entryState = firstInt(param.args);
+            OBSERVED_CALLBACKS.add(methodName
+                    + (entryState == Integer.MIN_VALUE ? "" : "(" + entryState + ")"));
+            recordEvent(methodName
+                    + (entryState == Integer.MIN_VALUE ? "" : "(" + entryState + ")"));
+            SelfCheckRegistry.incrementHit(FEATURE_HOOKS,
+                    param.thisObject.getClass().getName() + "#" + methodName,
+                    "seen=" + String.join(",", OBSERVED_CALLBACKS)
+                            + " events=" + eventTrace());
+            Session session = SESSIONS.get(param.thisObject);
+            // Zalo can reuse its callback after replacing the native peer. A new call
+            // must resolve the current handle instead of reviving the retired session.
+            if (session == null || CallRecordingLifecycle.beginsCall(methodName)) {
+                Session current = resolveCurrentSession(param.thisObject,
+                        CallRecordingLifecycle.beginsCall(methodName));
+                if (current != null) session = current;
+            }
+            // Older hosts can bind through native callback registration without a
+            // mapped Java manager. Preserve that binding only while it is live.
+            if (session == null || session.deleted) {
+                SelfCheckRegistry.markStatus(FEATURE_CALLBACKS, "stale", "no bound session",
                         "seen=" + String.join(",", OBSERVED_CALLBACKS)
-                                + " events=" + eventTrace());
-                Session session = SESSIONS.get(param.thisObject);
-                // Zalo can reuse its callback after replacing the native peer. A new call
-                // must resolve the current handle instead of reviving the retired session.
-                if (session == null || CallRecordingLifecycle.beginsCall(methodName)) {
-                    Session current = resolveCurrentSession(param.thisObject,
-                            CallRecordingLifecycle.beginsCall(methodName));
-                    if (current != null) session = current;
+                                + " deleted=" + (session != null)
+                                + " events=" + eventTrace(), "");
+                return;
+            }
+            if ("onIncomingCall".equals(methodName)) {
+                session.direction = "incoming";
+                return;
+            }
+            if ("onMakeCall".equals(methodName)) {
+                session.direction = "outgoing";
+                return;
+            }
+            int state = firstInt(param.args);
+            if (CallRecordingLifecycle.isVideoState(methodName)) {
+                SelfCheckRegistry.incrementHit(FEATURE_VIDEO_STATE,
+                        "CallCallback#onCallVideoState",
+                        "state=" + state + " audio_active=" + session.started);
+                return;
+            }
+            if (CallRecordingLifecycle.shouldStopAudio(methodName, state)) {
+                // ZRTC ignores recordAudio(false, ...) after its controller leaves the
+                // confirmed state. Stop inside this before-hook instead of scheduling work
+                // that may run after the host advances the terminal call state.
+                stop(session, methodName);
+                return;
+            }
+            boolean shouldStart;
+            synchronized (session) {
+                if (CallRecordingLifecycle.confirmsCall(methodName, state)) {
+                    session.confirmed = true;
                 }
-                // Older hosts can bind through native callback registration without a
-                // mapped Java manager. Preserve that binding only while it is live.
-                if (session == null || session.deleted) {
-                    SelfCheckRegistry.markStatus(FEATURE_CALLBACKS, "stale", "no bound session",
-                            "seen=" + String.join(",", OBSERVED_CALLBACKS)
-                                    + " deleted=" + (session != null)
-                                    + " events=" + eventTrace(), "");
-                    return;
+                if (CallRecordingLifecycle.connectsAudio(methodName, state)) {
+                    session.audioConnected = true;
                 }
-                if ("onIncomingCall".equals(methodName)) {
-                    session.direction = "incoming";
-                    return;
-                }
-                if ("onMakeCall".equals(methodName)) {
-                    session.direction = "outgoing";
-                    return;
-                }
-                int state = firstInt(param.args);
-                if (CallRecordingLifecycle.isVideoState(methodName)) {
-                    SelfCheckRegistry.incrementHit(FEATURE_VIDEO_STATE,
-                            "CallCallback#onCallVideoState",
-                            "state=" + state + " audio_active=" + session.started);
-                    return;
-                }
-                if (CallRecordingLifecycle.shouldStopAudio(methodName, state)) {
-                    // ZRTC ignores recordAudio(false, ...) after its controller leaves the
-                    // confirmed state. Stop inside this before-hook instead of scheduling work
-                    // that may run after the host advances the terminal call state.
-                    stop(session, methodName);
-                    return;
-                }
-                boolean shouldStart;
-                synchronized (session) {
-                    if (CallRecordingLifecycle.confirmsCall(methodName, state)) {
-                        session.confirmed = true;
-                    }
-                    if (CallRecordingLifecycle.connectsAudio(methodName, state)) {
-                        session.audioConnected = true;
-                    }
-                    shouldStart = CallRecordingLifecycle.shouldStartAudio(
-                            session.confirmed, session.audioConnected);
-                }
-                if (shouldStart) {
-                    start(session, methodName);
-                } else {
-                    SelfCheckRegistry.markStatus(FEATURE_CALLBACKS, "installed_no_hits",
-                            "awaiting connect",
-                            "seen=" + String.join(",", OBSERVED_CALLBACKS)
-                                    + " confirmed=" + session.confirmed
-                                    + " audio=" + session.audioConnected
-                                    + " peer=" + (session.peerHandle != 0L)
-                                    + " events=" + eventTrace(), "");
-                }
+                shouldStart = CallRecordingLifecycle.shouldStartAudio(
+                        session.confirmed, session.audioConnected);
+            }
+            if (shouldStart) {
+                start(session, methodName);
+            } else {
+                SelfCheckRegistry.markStatus(FEATURE_CALLBACKS, "installed_no_hits",
+                        "awaiting connect",
+                        "seen=" + String.join(",", OBSERVED_CALLBACKS)
+                                + " confirmed=" + session.confirmed
+                                + " audio=" + session.audioConnected
+                                + " peer=" + (session.peerHandle != 0L)
+                                + " events=" + eventTrace(), "");
             }
         };
     }
@@ -575,13 +558,13 @@ public final class CallRecordingFeature extends Feature {
     private static PeerBinding resolvePeerBinding(ClassLoader loader) {
         Context context = HookConfig.resolveModuleContextForHooks();
         String managerClassName = SymbolSchema.stringForHooks(context,
-                "symbols.call_recording.peer_manager_class", "").value;
+                "symbols.call_recording.peer_manager_class", "").value();
         String instanceMethod = SymbolSchema.stringForHooks(context,
-                "symbols.call_recording.peer_manager_instance_method", "").value;
+                "symbols.call_recording.peer_manager_instance_method", "").value();
         String containerField = SymbolSchema.stringForHooks(context,
-                "symbols.call_recording.peer_container_field", "").value;
+                "symbols.call_recording.peer_container_field", "").value();
         String handleField = SymbolSchema.stringForHooks(context,
-                "symbols.call_recording.peer_handle_field", "").value;
+                "symbols.call_recording.peer_handle_field", "").value();
         if (managerClassName.isEmpty() || instanceMethod.isEmpty()
                 || containerField.isEmpty() || handleField.isEmpty()) {
             return PeerBinding.unusable();
@@ -660,19 +643,7 @@ public final class CallRecordingFeature extends Feature {
         }
     }
 
-    private static final class PeerBinding {
-        final Class<?> manager;
-        final Method accessor;
-        final Field container;
-        final Field handle;
-
-        PeerBinding(Class<?> manager, Method accessor, Field container, Field handle) {
-            this.manager = manager;
-            this.accessor = accessor;
-            this.container = container;
-            this.handle = handle;
-        }
-
+    private record PeerBinding(Class<?> manager, Method accessor, Field container, Field handle) {
         static PeerBinding unusable() {
             return new PeerBinding(null, null, null, null);
         }
@@ -700,9 +671,7 @@ public final class CallRecordingFeature extends Feature {
             // Android can trim or replace the call activity while its peer stays connected.
             // Treat UI destruction as a terminal fallback only after the native peer ends.
             count += XpHooks.hookAllMethods(FEATURE_HOOKS, activityClass, "onDestroy",
-                    new XpHooks.Before() {
-                @Override
-                public void before(XpHooks.HookParam param) {
+                    (XpHooks.Before) param -> {
                     for (Session session : SESSIONS_BY_PEER.values()) {
                         if (!session.started) continue;
                         if (CallRecordingLifecycle.shouldStopAfterActivityDestroy(isPeerActive(session))) {
@@ -714,8 +683,7 @@ public final class CallRecordingFeature extends Feature {
                                     "recording=preserved peer_active=true events=" + eventTrace());
                         }
                     }
-                }
-            }).size();
+                    }).size();
         }
         return count;
     }
@@ -960,7 +928,7 @@ public final class CallRecordingFeature extends Feature {
                 observed = CallRecordingMetadata.current();
                 String mappedPeerUid = PEER_PARTNERS.get(session.peerHandle);
                 effectivePeerUid = mappedPeerUid == null || mappedPeerUid.isEmpty()
-                        ? (session.peerUid == null ? observed.peerUid : session.peerUid)
+                        ? (session.peerUid == null ? observed.peerUid() : session.peerUid)
                         : mappedPeerUid;
                 tempFile = session.tempFile;
                 pendingName = session.pendingName;
@@ -1065,14 +1033,14 @@ public final class CallRecordingFeature extends Feature {
         try {
             ZaloContactResolver.Result contact = ZaloContactResolver.resolve(application,
                     effectivePeerUid,
-                    observed.displayName, observed.phoneNumber);
+                    observed.displayName(), observed.phoneNumber());
             SelfCheckRegistry.incrementHit(FEATURE_METADATA,
                     "ZRTC partner ID and local contact databases",
                     "uid=" + (effectivePeerUid != null && !effectivePeerUid.isEmpty())
-                            + " name=" + !"Liên hệ Zalo".equals(contact.displayName)
-                            + " phone=" + !contact.phoneNumber.isEmpty());
+                            + " name=" + !"Zalo contact".equals(contact.displayName())
+                            + " phone=" + !contact.phoneNumber().isEmpty());
             boolean queued = enqueueImport(application, tempFile,
-                    pendingName, contact.displayName, contact.phoneNumber, trigger);
+                    pendingName, contact.displayName(), contact.phoneNumber(), trigger);
             if (!queued) {
                 SelfCheckRegistry.markStatus(FEATURE_STORAGE, "failed",
                         "MediaStore shared M4A finalizer", "trigger=" + trigger,
@@ -1200,21 +1168,50 @@ public final class CallRecordingFeature extends Feature {
         }
     }
 
-    private static void recoverPendingRecordings() {
-        Context application = HookConfig.resolveFallbackContextForHooks();
-        if (application == null) {
-            return;
+    static File[] listPendingRecordings(File directory) {
+        if (directory == null || !directory.isDirectory()) {
+            return new File[0];
         }
-        File directory = new File(application.getCacheDir(), TEMP_DIRECTORY);
         File[] pending = directory.listFiles((ignored, name) -> name.endsWith(".part"));
-        if (pending == null) {
+        return pending == null ? new File[0] : pending;
+    }
+
+    private static File[] snapshotPendingRecordings(Context application) {
+        if (application == null) {
+            return new File[0];
+        }
+        return listPendingRecordings(new File(application.getCacheDir(), TEMP_DIRECTORY));
+    }
+
+    private static boolean isActiveRecordingFile(File candidate) {
+        if (candidate == null) {
+            return false;
+        }
+        synchronized (NATIVE_RECORDER_LOCK) {
+            if (activeNativeSession != null && candidate.equals(activeNativeSession.tempFile)) {
+                return true;
+            }
+        }
+        for (Session session : SESSIONS_BY_PEER.values()) {
+            if (session != null && candidate.equals(session.tempFile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void recoverPendingRecordings(Context application, File[] pending) {
+        if (application == null || pending == null || pending.length == 0) {
             return;
         }
         for (File file : pending) {
+            if (file == null || !file.isFile() || isActiveRecordingFile(file)) {
+                continue;
+            }
             if (CallRecordingStore.isNativeImportReady(file)
                     || CallRecordingStore.repairNativeImport(file)) {
                 enqueueImport(application, file, file.getName(),
-                        "Liên hệ Zalo", "", "startup_recovery");
+                        "Zalo contact", "", "startup_recovery");
             } else {
                 // Keep the incomplete source for recovery, but do not make one historical
                 // zero-byte native file report the currently installed recorder hook as failed

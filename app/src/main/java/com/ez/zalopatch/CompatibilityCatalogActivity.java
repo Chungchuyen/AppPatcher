@@ -12,7 +12,7 @@ import android.widget.Toast;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
 
-import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -41,9 +41,9 @@ public final class CompatibilityCatalogActivity {
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(context);
             long installed = SymbolSchema.installedZaloVersionCode(target);
             SymbolProfile active = SymbolSchema.active(target);
-            screen.addPreference(PreferenceUi.notice(context, active.valid
+            screen.addPreference(PreferenceUi.notice(context, active.valid()
                     ? getString(R.string.zp_compatibility_catalog_mapped,
-                            installed, active.source)
+                            installed, active.source())
                     : getString(R.string.zp_compatibility_catalog_unmapped, installed)));
 
             PreferenceCategory updates = PreferenceUi.category(screen,
@@ -72,32 +72,17 @@ public final class CompatibilityCatalogActivity {
             });
             updateSection.add(check);
 
-            // Automatic catalog fetch/upload can be turned off (default on, as
-            // before). Manual check above still fetches once when pressed.
-            ZpSwitchPreference catalogAuto = PreferenceUi.toggle(context,
-                    ZaloArtifactKeys.KEY_CATALOG_AUTO_ENABLED,
-                    "Catalog tương thích tự động",
-                    "Tự kiểm tra catalog symbol và tải lên bằng chứng khi chưa có hồ sơ. "
-                            + "Tắt thì chỉ kiểm tra khi bạn bấm nút ở trên, và không tải lên gì.");
-            catalogAuto.setPersistent(false);
-            catalogAuto.setChecked(ZaloArtifactState.catalogAutoEnabled(target));
-            catalogAuto.setOnPreferenceChangeListener((preference, value) -> {
-                ZaloArtifactState.setCatalogAutoEnabled(target, (Boolean) value);
-                return true;
-            });
-            updateSection.add(catalogAuto);
-
             PreferenceCategory profiles = PreferenceUi.category(screen,
                     getString(R.string.zp_compatibility_catalog_profiles));
             ZpSection section = ZpSection.in(profiles);
             List<SymbolSchema.ProfileInfo> catalog = SymbolSchema.catalog(target);
             for (SymbolSchema.ProfileInfo profile : catalog) {
                 String title = getString(R.string.zp_compatibility_catalog_version,
-                        profile.versionCode);
+                        profile.versionCode());
                 ZpRowPreference row = PreferenceUi.action(context, title,
                         getString(R.string.zp_compatibility_catalog_profile_summary,
-                                profile.source, profile.schemaRevision));
-                if (profile.versionCode == installed) {
+                                profile.source(), profile.schemaRevision()));
+                if (profile.versionCode() == installed) {
                     row.value(getString(R.string.zp_state_installed));
                 }
                 row.setOnPreferenceClickListener(preference -> {
@@ -110,22 +95,22 @@ public final class CompatibilityCatalogActivity {
         }
 
         private String resultMessage(ZaloArtifactState.ManualCheckResult result) {
-            switch (result.catalogStatus) {
+            switch (result.catalogStatus()) {
                 case "updated":
                     return getString(R.string.zp_compatibility_catalog_check_updated);
                 case "current":
                     return getString(R.string.zp_compatibility_catalog_check_current);
                 case "pending":
                     return getString(R.string.zp_compatibility_catalog_check_pending,
-                            result.versionCode);
+                            result.versionCode());
                 case "unknown":
                     return getString(R.string.zp_compatibility_catalog_check_unknown,
-                            result.versionCode);
+                            result.versionCode());
                 case "suppressed":
                     return getString(R.string.zp_compatibility_catalog_check_suppressed);
                 default:
-                    String detail = result.error.isEmpty()
-                            ? result.catalogStatus : result.error;
+                    String detail = result.error().isEmpty()
+                            ? result.catalogStatus() : result.error();
                     return getString(R.string.zp_compatibility_catalog_check_failed, detail);
             }
         }
@@ -137,16 +122,16 @@ public final class CompatibilityCatalogActivity {
             text.setTypeface(Typeface.MONOSPACE);
             text.setTextIsSelectable(true);
             StringBuilder value = new StringBuilder();
-            value.append(profile.source).append(" · schema v1.")
-                    .append(profile.schemaRevision).append("\n\n");
-            if (!profile.notes.isEmpty()) value.append(profile.notes).append("\n\n");
-            for (String path : profile.symbolPaths) value.append(path).append('\n');
+            value.append(profile.source()).append(" · schema v1.")
+                    .append(profile.schemaRevision()).append("\n\n");
+            if (!profile.notes().isEmpty()) value.append(profile.notes()).append("\n\n");
+            for (String path : profile.symbolPaths()) value.append(path).append('\n');
             text.setText(value.toString());
             ScrollView scroll = new ScrollView(requireContext());
             scroll.addView(text);
-            new AlertDialog.Builder(requireContext())
+            new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(getString(R.string.zp_compatibility_catalog_version,
-                            profile.versionCode))
+                            profile.versionCode()))
                     .setView(scroll)
                     .setPositiveButton(R.string.zp_close, null)
                     .show();

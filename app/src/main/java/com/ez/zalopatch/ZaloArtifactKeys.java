@@ -23,8 +23,6 @@ final class ZaloArtifactKeys {
     static final String KEY_CATALOG_RETRY_AT = "internal.zalo_catalog.module_too_old_retry_at";
     static final String KEY_CATALOG_RETRY_KEY = "internal.zalo_catalog.module_too_old_retry_key";
     static final String KEY_REMAP_UPLOAD_PENDING = "internal.zalo_catalog.remap_upload_pending";
-    /** User switch for automatic catalog fetch/upload; absent means on, as before. */
-    static final String KEY_CATALOG_AUTO_ENABLED = "catalog.auto_enabled";
 
     static final String EVIDENCE_EXACT_APK = "exact_apk";
     static final String EVIDENCE_VERSION_SIGNER = "version_signer";

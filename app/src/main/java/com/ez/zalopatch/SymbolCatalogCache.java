@@ -1,7 +1,7 @@
 package com.ez.zalopatch;
 
-import com.apppatcher.module.BuildConfig;
 import com.apppatcher.module.R;
+import com.apppatcher.module.BuildConfig;
 
 import android.content.Context;
 import android.util.AtomicFile;
@@ -60,8 +60,8 @@ final class SymbolCatalogCache {
 
     static boolean canReplace(SymbolCatalogContract.Entry current,
                               SymbolCatalogContract.Entry candidate) {
-        return current == null || candidate.sequence > current.sequence
-                || (candidate.sequence == current.sequence && candidate.digest.equals(current.digest));
+        return current == null || candidate.sequence() > current.sequence()
+                || (candidate.sequence() == current.sequence() && candidate.digest().equals(current.digest()));
     }
 
     static synchronized void clear(Context context) {

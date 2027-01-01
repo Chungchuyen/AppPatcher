@@ -23,7 +23,6 @@ public final class ZpMainSwitchPreference extends SwitchPreferenceCompat {
     @Override
     public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
         super.onBindViewHolder(holder);
-        ZpUiTheme.tintSwitches(holder.itemView);
         Context context = holder.itemView.getContext();
         holder.itemView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         View container = holder.findViewById(R.id.zp_main_switch_container);

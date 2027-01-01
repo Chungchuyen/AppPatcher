@@ -15,7 +15,7 @@ import java.util.Locale;
 
 /** Trusted module APK identity used only when host package visibility hides this module. */
 public final class ReactionEmojiResources {
-    private static final String MODULE_PACKAGE = "com.apppatcher.module";
+    private static final String MODULE_PACKAGE = "com.ez.zalopatch";
     private static volatile ApplicationInfo moduleApplicationInfo;
 
     private ReactionEmojiResources() {
