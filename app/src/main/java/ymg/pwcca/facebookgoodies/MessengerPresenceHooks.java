@@ -21,15 +21,24 @@ final class MessengerPresenceHooks {
     static int install(ClassLoader loader, BooleanSupplier enabled, AtomicInteger blocked)
             throws ReflectiveOperationException {
         int installed = 0;
-        // v1.6.3: KHÔNG chặn vòng đời presence (onAppActive/onDeviceActive
-        // hay paused/stopped). Chặn active mà vẫn cho paused/stopped chạy
-        // làm máy trạng thái phiên lệch nhau: đăng nhập hai tài khoản,
-        // chuyển qua lại nhắn tin thì phiên tài khoản mới không đăng ký
-        // active trong khi phiên cũ đã bị dọn, Messenger báo "Phiên đã
-        // hết hạn" (không cài module thì không bị). Ẩn trạng thái hoạt
-        // động chỉ qua cài đặt presence chính thức bên dưới
-        // (setPresenceUserSettingEnabled=false theo từng tài khoản),
-        // vòng đời phiên đăng nhập giữ nguyên như không có module.
+        RuntimeException last = null;
+        for (String name : new String[]{
+                "com.facebook.presence.DefaultPresenceManager",
+                "com.facebook.presence.PresenceManagerV2"}) {
+            try {
+                Class<?> manager = Class.forName(name, false, loader);
+                // Bản ổn định: chỉ chặn báo đang hoạt động. onAppPaused/
+                // onAppStopped/onDeviceStopped phải chạy để máy trạng thái
+                // presence dọn phiên cũ khi chuyển tài khoản/đăng xuất;
+                // chặn cả vòng đời có thể để trạng thái phiên cũ treo và
+                // văng thỉnh thoảng lúc chuyển tài khoản.
+                for (String method : new String[]{
+                        "onAppActive", "onDeviceActive"})
+                    installed += hookLifecycle(manager, method, enabled, blocked);
+            } catch (ClassNotFoundException | RuntimeException failure) {
+                last = failure instanceof RuntimeException ? (RuntimeException) failure : null;
+            }
+        }
         for (String name : new String[]{
                 "com.facebook.distribgw.client.presence.binding.DgwPresenceClient",
                 "com.facebook.distribgw.client.presence.DgwPresenceClientImpl"}) {
@@ -49,7 +58,24 @@ final class MessengerPresenceHooks {
                 // This build does not use the Distributed Gateway presence client.
             }
         }
+        if (installed == 0 && last != null) throw last;
         return installed;
     }
 
+    private static int hookLifecycle(Class<?> manager, String name, BooleanSupplier enabled,
+                                     AtomicInteger blocked) {
+        int installed = 0;
+        for (Method method : manager.getDeclaredMethods()) {
+            if (!method.getName().equals(name) || method.getReturnType() != void.class) continue;
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!enabled.getAsBoolean()) return;
+                    param.setResult(null);
+                    blocked.incrementAndGet();
+                }
+            });
+            installed++;
+        }
+        return installed;
+    }
 }
